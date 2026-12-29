@@ -36,14 +36,46 @@ function securityHeaders(res) {
   if (config.isProd) res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
 }
 
+function requestHost(req) {
+  const forwarded = String(req.headers['x-forwarded-host'] || '').split(',')[0].trim().toLowerCase();
+  const direct = String(req.headers.host || '').trim().toLowerCase();
+  return forwarded || direct;
+}
+
 function sameOrigin(req) {
   const origin = req.headers.origin;
   if (!origin) return true;
-  try {
-    const o = new URL(origin);
-    const allowed = new Set([req.headers.host, new URL(config.siteUrl).host]);
-    return allowed.has(o.host);
-  } catch { return false; }
+  let parsed;
+  try { parsed = new URL(origin); } catch { return false; }
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return false;
+  const allowed = new Set();
+  const addHost = (value) => {
+    if (!value) return;
+    const host = String(value).split(',')[0].trim().toLowerCase();
+    if (host) allowed.add(host);
+  };
+  addHost(req.headers['x-forwarded-host']);
+  addHost(req.headers.host);
+  try { addHost(new URL(config.siteUrl).host); } catch {}
+  if (config.canonicalHost) {
+    addHost(config.canonicalHost);
+    const bare = config.canonicalHost.replace(/^www\./, '');
+    addHost(bare);
+    addHost('www.' + bare);
+  }
+  for (const host of [
+    'luxonixstacks.in',
+    'www.luxonixstacks.in',
+    'luxonixstacks-website4.vercel.app',
+    'luxonixstacks-website4-9zh9.vercel.app',
+    'luxonixstacks-website-1.onrender.com'
+  ]) addHost(host);
+  for (const raw of String(process.env.ALLOWED_ORIGINS || '').split(',')) {
+    const item = raw.trim();
+    if (!item) continue;
+    try { addHost(new URL(item).host); } catch { addHost(item); }
+  }
+  return allowed.has(parsed.host.toLowerCase());
 }
 
 function serveStatic(req, res, pathname) {
@@ -85,9 +117,9 @@ async function handle(req, res) {
   const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
   const pathname = url.pathname.replace(/\/+$/, '') || '/';
 
-  if (config.canonicalHost && !pathname.startsWith('/api/health') && (req.method === 'GET' || req.method === 'HEAD')) {
-    const requestHost = String(req.headers.host || '').split(':')[0].toLowerCase();
-    if (requestHost && requestHost !== config.canonicalHost) {
+  if (config.canonicalHost && !pathname.startsWith('/api/') && (req.method === 'GET' || req.method === 'HEAD')) {
+    const host = requestHost(req).replace(/:\d+$/, '');
+    if (host && host !== config.canonicalHost) {
       const location = `https://${config.canonicalHost}${req.url || '/'}`;
       res.writeHead(301, { Location: location, 'Content-Length': 0 });
       return res.end();
