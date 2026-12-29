@@ -765,7 +765,7 @@
     const result = h('div', { class: 'notice info', style: { marginTop: '12px', display: 'none' } });
     const btn = h('button', { class: 'btn btn-primary', type: 'button', text: 'Import certificates' });
     const body = h('div', null,
-      h('p', { class: 'muted', style: { lineHeight: '1.7' }, text: 'Upload a CSV or Excel file with columns: certificate_number, candidate_name, mobile, program, start_date, end_date, issued_on, status, notes. Existing certificate numbers are updated; new ones are added.' }),
+      h('p', { class: 'muted', style: { lineHeight: '1.7' }, text: 'Upload a CSV or Excel file with columns: certificate_number, candidate_name, mobile, email, program, start_date, end_date, issued_on, status, notes. Existing certificate numbers are updated; new ones are added.' }),
       h('div', { class: 'field' }, h('label', { text: 'CSV or Excel file *' }), file),
       h('p', { class: 'small' }, h('a', { href: '/api/admin/internship-certificates/template', target: '_blank', rel: 'noopener', style: { color: '#0b6bd6', fontWeight: '700' }, text: 'Download CSV template' })),
       result,
@@ -806,6 +806,7 @@
         h('p', { class: 'muted small', text: c.program || '' }),
         h('div', { class: 'detail-box mono small', text: c.certificate_number }),
         h('p', { class: 'small', text: 'Mobile: ' + (c.mobile || '—') }),
+        h('p', { class: 'small', text: 'Email: ' + (c.email || '—') }),
         h('p', { class: 'small muted', text: (c.start_date || '—') + ' to ' + (c.end_date || '—') + ' · Issued ' + (c.issued_on || '—') }),
         h('div', { class: 'ja-foot' },
           h('button', { class: 'btn btn-ghost btn-sm', type: 'button', html: icon('edit') + '<span>Edit</span>', on: { click: () => openInternshipModal(c) } }),
@@ -819,6 +820,7 @@
     const number = h('input', { type: 'text', value: cert ? cert.certificate_number : '', placeholder: 'Leave blank to auto-generate (LXS-INT-YYYY-0001)', maxLength: 80, style: { textTransform: 'uppercase' } });
     const name = h('input', { type: 'text', value: cert ? cert.candidate_name : '', placeholder: 'Candidate full name', maxLength: 160 });
     const mobile = h('input', { type: 'tel', value: cert ? cert.mobile || '' : '', placeholder: '10-digit registered mobile number', maxLength: 20 });
+    const email = h('input', { type: 'email', value: cert ? cert.email || '' : '', placeholder: 'Registered email address for OTP', maxLength: 190 });
     const program = h('input', { type: 'text', value: cert ? cert.program : '', placeholder: 'e.g. Full Stack Web Development Internship', maxLength: 220 });
     const start = h('input', { type: 'date', value: cert ? cert.start_date || '' : '' });
     const end = h('input', { type: 'date', value: cert ? cert.end_date || '' : '' });
@@ -828,16 +830,18 @@
     const saveBtn = h('button', { class: 'btn btn-primary', type: 'button', text: cert ? 'Save changes' : 'Add certificate' });
     const body = h('div', null,
       h('div', { class: 'field' }, h('label', { text: 'Certificate number' }), number, h('span', { class: 'hint', text: 'Leave blank to auto-generate. The candidate uses this number on the verification page.' })),
-      h('div', { class: 'field-row' }, h('div', { class: 'field' }, h('label', { text: 'Candidate name *' }), name), h('div', { class: 'field' }, h('label', { text: 'Registered mobile *' }), mobile, h('span', { class: 'hint', text: 'OTP is sent to this number.' }))),
+      h('div', { class: 'field-row' }, h('div', { class: 'field' }, h('label', { text: 'Candidate name *' }), name), h('div', { class: 'field' }, h('label', { text: 'Registered mobile *' }), mobile)),
+      h('div', { class: 'field' }, h('label', { text: 'Registered email *' }), email, h('span', { class: 'hint', text: 'OTP is sent to this email address.' })),
       h('div', { class: 'field' }, h('label', { text: 'Internship / programme *' }), program),
       h('div', { class: 'field-row-3' }, h('div', { class: 'field' }, h('label', { text: 'Start date' }), start), h('div', { class: 'field' }, h('label', { text: 'End date' }), end), h('div', { class: 'field' }, h('label', { text: 'Issued on' }), issued)),
       h('div', { class: 'field-row' }, h('div', { class: 'field' }, h('label', { text: 'Status' }), status), h('div', { class: 'field' }, h('label', { text: 'Notes' }), notes)),
       h('div', { class: 'p-modal-foot' }, h('button', { class: 'btn btn-ghost', type: 'button', text: 'Cancel', on: { click: () => closeModal() } }), saveBtn)
     );
     saveBtn.addEventListener('click', async () => {
-      const payload = { certificate_number: number.value, candidate_name: name.value, mobile: mobile.value, program: program.value, start_date: start.value, end_date: end.value, issued_on: issued.value, status: status.value, notes: notes.value };
+      const payload = { certificate_number: number.value, candidate_name: name.value, mobile: mobile.value, email: email.value, program: program.value, start_date: start.value, end_date: end.value, issued_on: issued.value, status: status.value, notes: notes.value };
       if (String(payload.candidate_name).trim().length < 2) { toast('Candidate name is required.', 'error'); name.focus(); return; }
       if (!/^[0-9+\-\s()]{10,18}$/.test(String(payload.mobile).trim())) { toast('Enter a valid mobile number.', 'error'); mobile.focus(); return; }
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(payload.email).trim())) { toast('Enter a valid registered email address.', 'error'); email.focus(); return; }
       if (String(payload.program).trim().length < 3) { toast('Internship / programme is required.', 'error'); program.focus(); return; }
       saveBtn.disabled = true; saveBtn.textContent = 'Saving…';
       try {
@@ -845,7 +849,7 @@
         toast(cert ? 'Internship certificate updated.' : 'Internship certificate added.', 'success'); closeModal(); if (state.section === 'internship-certificates') renderInternshipCertificates();
       } catch (err) { toast(err.message, 'error'); saveBtn.disabled = false; saveBtn.textContent = cert ? 'Save changes' : 'Add certificate'; }
     });
-    openModal(cert ? 'Edit internship certificate' : 'Add internship certificate', body, { wide: true, subtitle: 'The candidate verifies this certificate with the certificate number and a mobile OTP.' });
+    openModal(cert ? 'Edit internship certificate' : 'Add internship certificate', body, { wide: true, subtitle: 'The candidate verifies this certificate with the certificate number and an email OTP.' });
   }
   async function deleteInternship(cert) {
     if (!(await confirmAction('Delete internship certificate?', 'Delete "' + cert.certificate_number + '" for ' + cert.candidate_name + '? The candidate will no longer be able to verify it.', 'Delete certificate'))) return;

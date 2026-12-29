@@ -10,7 +10,7 @@ const auth = require('../lib/auth');
 const { getContent, setContentKey, merge } = require('../lib/content');
 const { DEFAULT_CONTENT } = require('../lib/defaults');
 const { readJson, readMultipart, sendJson, httpError } = require('../lib/http');
-const { clean, nowIso, sha256, reference, clampInt, formatBytes, toCsv, hashPassword, verifyPassword } = require('../lib/utils');
+const { clean, isEmail, nowIso, sha256, reference, clampInt, formatBytes, toCsv, hashPassword, verifyPassword } = require('../lib/utils');
 const { publicUser } = require('./auth');
 
 const LEAD_STATUSES = ['new', 'contacted', 'qualified', 'proposal', 'won', 'lost', 'archived'];
@@ -286,6 +286,8 @@ async function handleAdmin(req, res, url) {
       if (candidate.length < 2) throw httpError(400, 'Candidate name is required.');
       const mobile = sms.normalizeMobile(body.mobile);
       if (!mobile) throw httpError(400, 'Enter a valid 10-digit Indian mobile number.');
+      const email = clean(body.email, 190).toLowerCase();
+      if (!isEmail(email)) throw httpError(400, 'Enter a valid registered email address.');
       const program = clean(body.program, 220);
       if (program.length < 3) throw httpError(400, 'Internship / programme name is required.');
       let number = clean(body.certificate_number, 80).toUpperCase().replace(/\s+/g, '-');
@@ -300,8 +302,8 @@ async function handleAdmin(req, res, url) {
       const status = clean(body.status, 40) || 'Active';
       const now = nowIso();
       const r = await db.run(
-        'INSERT INTO internship_certificates (certificate_number, candidate_name, mobile, program, start_date, end_date, issued_on, status, notes, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-        [number, candidate, mobile, program, isoOrEmpty(body.start_date), isoOrEmpty(body.end_date), isoOrEmpty(body.issued_on) || now.slice(0, 10), status, clean(body.notes, 2000), user.id, now, now]
+        'INSERT INTO internship_certificates (certificate_number, candidate_name, mobile, email, program, start_date, end_date, issued_on, status, notes, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        [number, candidate, mobile, email, program, isoOrEmpty(body.start_date), isoOrEmpty(body.end_date), isoOrEmpty(body.issued_on) || now.slice(0, 10), status, clean(body.notes, 2000), user.id, now, now]
       );
       await auth.logAudit(user, 'internship_certificate_create', 'internship_certificate', r.lastInsertRowid, { number, candidate }, req);
       return sendJson(res, 201, { ok: true, certificate: await db.get('SELECT * FROM internship_certificates WHERE id = ?', [r.lastInsertRowid]) });
@@ -317,7 +319,7 @@ async function handleAdmin(req, res, url) {
     return sendJson(res, 200, result);
   }
   if (section === 'internship-certificates' && id === 'template' && method === 'GET') {
-    const csv = 'certificate_number,candidate_name,mobile,program,start_date,end_date,issued_on,status,notes\nLXS-INT-2026-0100,Sample Candidate,9342320225,Full Stack Web Development Internship,2026-06-01,2026-11-30,2026-12-05,Active,Sample row\n';
+    const csv = 'certificate_number,candidate_name,mobile,email,program,start_date,end_date,issued_on,status,notes\nLXS-INT-2026-0100,Sample Candidate,9342320225,sample.candidate@example.com,Full Stack Web Development Internship,2026-06-01,2026-11-30,2026-12-05,Active,Sample row\n';
     res.writeHead(200, { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="internship-certificates-template.csv"', 'Content-Length': Buffer.byteLength(csv), 'Cache-Control': 'no-store' });
     return res.end(csv);
   }
@@ -332,6 +334,8 @@ async function handleAdmin(req, res, url) {
       if (candidate.length < 2) throw httpError(400, 'Candidate name is required.');
       const mobile = body.mobile !== undefined ? sms.normalizeMobile(body.mobile) : cert.mobile;
       if (!mobile) throw httpError(400, 'Enter a valid 10-digit Indian mobile number.');
+      const email = body.email !== undefined ? clean(body.email, 190).toLowerCase() : String(cert.email || '').toLowerCase();
+      if (!isEmail(email)) throw httpError(400, 'Enter a valid registered email address.');
       const program = body.program !== undefined ? clean(body.program, 220) : cert.program;
       if (program.length < 3) throw httpError(400, 'Internship / programme name is required.');
       let number = body.certificate_number !== undefined ? clean(body.certificate_number, 80).toUpperCase().replace(/\s+/g, '-') : cert.certificate_number;
@@ -341,8 +345,8 @@ async function handleAdmin(req, res, url) {
       const status = body.status !== undefined ? clean(body.status, 40) : cert.status;
       const now = nowIso();
       await db.run(
-        'UPDATE internship_certificates SET certificate_number = ?, candidate_name = ?, mobile = ?, program = ?, start_date = ?, end_date = ?, issued_on = ?, status = ?, notes = ?, updated_at = ? WHERE id = ?',
-        [number, candidate, mobile, program, body.start_date !== undefined ? isoOrEmpty(body.start_date) : cert.start_date, body.end_date !== undefined ? isoOrEmpty(body.end_date) : cert.end_date, body.issued_on !== undefined ? isoOrEmpty(body.issued_on) : cert.issued_on, status, body.notes !== undefined ? clean(body.notes, 2000) : cert.notes, now, certId]
+        'UPDATE internship_certificates SET certificate_number = ?, candidate_name = ?, mobile = ?, email = ?, program = ?, start_date = ?, end_date = ?, issued_on = ?, status = ?, notes = ?, updated_at = ? WHERE id = ?',
+        [number, candidate, mobile, email, program, body.start_date !== undefined ? isoOrEmpty(body.start_date) : cert.start_date, body.end_date !== undefined ? isoOrEmpty(body.end_date) : cert.end_date, body.issued_on !== undefined ? isoOrEmpty(body.issued_on) : cert.issued_on, status, body.notes !== undefined ? clean(body.notes, 2000) : cert.notes, now, certId]
       );
       await auth.logAudit(user, 'internship_certificate_update', 'internship_certificate', certId, { number, status }, req);
       return sendJson(res, 200, { ok: true, certificate: await db.get('SELECT * FROM internship_certificates WHERE id = ?', [certId]) });

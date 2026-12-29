@@ -195,4 +195,14 @@ async function notifyAdmin(subject, text, relatedType, relatedId) {
   return sendMail({ to: config.mailTo, subject, text, relatedType, relatedId });
 }
 
-module.exports = { sendMail, notifyAdmin };
+function maskEmail(email) {
+  const value = String(email || '').trim();
+  const at = value.lastIndexOf('@');
+  if (at <= 0 || at === value.length - 1) return '******';
+  const local = value.slice(0, at);
+  const domain = value.slice(at + 1);
+  const visible = local.length <= 2 ? local[0] : local.slice(0, 2);
+  return `${visible}${'*'.repeat(Math.max(3, Math.min(6, local.length - visible.length)))}@${domain}`;
+}
+
+module.exports = { sendMail, notifyAdmin, maskEmail };

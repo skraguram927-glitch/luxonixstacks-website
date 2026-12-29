@@ -151,8 +151,9 @@ async function handlePublic(req, res, url) {
     const cert = await db.get('SELECT * FROM internship_certificates WHERE upper(certificate_number) = ? LIMIT 1', [number]);
     if (!cert) throw httpError(404, 'No internship certificate matches that number. Check the number printed on the certificate.');
     if (String(cert.status || '').toLowerCase() !== 'active') throw httpError(403, `This certificate is not active (status: ${cert.status}). Please contact Luxonixstacks LLP.`);
-    const mobile = sms.normalizeMobile(cert.mobile);
-    if (!mobile) throw httpError(409, 'No valid mobile number is registered for this certificate. Please contact Luxonixstacks LLP.');
+    const email = clean(cert.email || '', 190).toLowerCase();
+    if (!isEmail(email)) throw httpError(409, 'No email address is registered for this certificate. Please contact Luxonixstacks LLP.');
+    const mobile = sms.normalizeMobile(cert.mobile) || String(cert.mobile || '');
     // Invalidate previous OTPs for this certificate and create a fresh one.
     await db.run('UPDATE internship_otps SET consumed = 1 WHERE certificate_id = ? AND consumed = 0', [cert.id]);
     const otp = String(crypto.randomInt(0, 1000000)).padStart(6, '0');
@@ -160,19 +161,32 @@ async function handlePublic(req, res, url) {
     const otpHash = `${salt}$${sha256(salt + ':' + otp)}`;
     const now = nowIso();
     const expiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString();
-    await db.run('INSERT INTO internship_otps (certificate_id, mobile, otp_hash, expires_at, attempts, consumed, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)', [cert.id, mobile, otpHash, expiresAt, 0, 0, now]);
+    await db.run('INSERT INTO internship_otps (certificate_id, mobile, email, otp_hash, expires_at, attempts, consumed, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', [cert.id, mobile, email, otpHash, expiresAt, 0, 0, now]);
+    const maskedEmail = mailer.maskEmail(email);
+    const mailConfigured = Boolean(config.resend.apiKey || config.smtp.pass);
+    if (!mailConfigured) {
+      console.log(`[mail][demo] OTP for ${number} (${maskedEmail}): ${otp}`);
+      return sendJson(res, 200, { ok: true, sent: false, demo: true, provider: 'demo', masked_email: maskedEmail, demo_otp: otp, expires_in_seconds: 600, message: 'Demo mode: email delivery is not configured, so the OTP is shown here for preview.' });
+    }
     let result;
     try {
-      result = await sms.sendOtp(mobile, otp);
+      result = await mailer.sendMail({
+        to: email,
+        subject: `Luxonixstacks internship certificate verification OTP — ${number}`,
+        text: `Hello ${cert.candidate_name || 'Intern'},\n\nYour one-time password (OTP) to verify internship certificate ${number} is:\n\n${otp}\n\nThis OTP is valid for 10 minutes and can be used only once.\n\nDo not share this OTP with anyone. Luxonixstacks LLP will never ask you for this code.\n\nIf you did not request this OTP, you can ignore this email.\n\nRegards,\nLuxonixstacks LLP`,
+        relatedType: 'internship_otp',
+        relatedId: number
+      });
     } catch (err) {
-      console.error('[sms] OTP delivery failed:', err.message);
-      throw httpError(502, `Could not send the OTP SMS: ${err.message}`);
+      console.error('[mail] OTP delivery failed:', err.message);
+      throw httpError(502, 'Could not send the OTP email. Please try again in a few minutes.');
     }
-    if (result.sent) {
-      return sendJson(res, 200, { ok: true, sent: true, demo: false, provider: result.provider, masked_mobile: sms.maskMobile(mobile), expires_in_seconds: 600, message: 'OTP sent to the registered mobile number.' });
+    if (result && result.status === 'sent') {
+      const provider = result.provider || (config.resend.apiKey ? 'resend' : 'smtp');
+      return sendJson(res, 200, { ok: true, sent: true, demo: false, provider, masked_email: maskedEmail, expires_in_seconds: 600, message: 'OTP sent to the registered email address.' });
     }
-    console.log(`[sms][demo] OTP for ${number} (${sms.maskMobile(mobile)}): ${otp}`);
-    return sendJson(res, 200, { ok: true, sent: false, demo: true, provider: 'demo', masked_mobile: sms.maskMobile(mobile), demo_otp: otp, expires_in_seconds: 600, message: 'Demo mode: SMS gateway is not configured, so the OTP is shown here for preview.' });
+    console.error('[mail] OTP delivery failed:', result && result.error ? result.error : 'unknown error');
+    throw httpError(502, 'Could not send the OTP email. Please try again in a few minutes.');
   }
 
   if (path === '/api/internship-certificates/verify-otp' && method === 'POST') {
@@ -182,7 +196,7 @@ async function handlePublic(req, res, url) {
     const number = clean(body.certificate_number || body.certificateNumber || body.code || '', 80).toUpperCase();
     const otp = clean(body.otp || '', 10);
     if (!number) throw httpError(400, 'Please enter the internship certificate number.');
-    if (!/^[0-9]{6}$/.test(otp)) throw httpError(400, 'Please enter the 6-digit OTP sent to the registered mobile number.');
+    if (!/^[0-9]{6}$/.test(otp)) throw httpError(400, 'Please enter the 6-digit OTP sent to the registered email address.');
     const cert = await db.get('SELECT * FROM internship_certificates WHERE upper(certificate_number) = ? LIMIT 1', [number]);
     if (!cert) throw httpError(404, 'No internship certificate matches that number.');
     if (String(cert.status || '').toLowerCase() !== 'active') throw httpError(403, `This certificate is not active (status: ${cert.status}). Please contact Luxonixstacks LLP.`);
@@ -210,7 +224,8 @@ async function handlePublic(req, res, url) {
         issued_on: cert.issued_on,
         status: cert.status,
         organisation: 'Luxonixstacks LLP',
-        mobile_masked: sms.maskMobile(cert.mobile)
+        mobile_masked: sms.maskMobile(cert.mobile),
+        email_masked: mailer.maskEmail(cert.email || '')
       }
     });
   }

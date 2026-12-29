@@ -84,8 +84,8 @@ const CERTIFICATES = [
 ];
 
 const INTERNSHIP_CERTIFICATES = [
-  { certificate_number: 'LXS-INT-2026-0001', candidate_name: 'Aarav Kumar', mobile: '9342320225', program: 'Full Stack Web Development Internship', start_date: '2026-06-01', end_date: '2026-11-30', issued_on: '2026-12-05', status: 'Active', notes: 'Sample record for preview.' },
-  { certificate_number: 'LXS-INT-2026-0002', candidate_name: 'Meera Lakshmi', mobile: '9342320225', program: 'UI/UX Design Internship', start_date: '2026-07-01', end_date: '2026-12-15', issued_on: '2026-12-20', status: 'Active', notes: 'Sample record for preview.' }
+  { certificate_number: 'LXS-INT-2026-0001', candidate_name: 'Aarav Kumar', mobile: '9342320225', email: 'aarav.kumar@example.com', program: 'Full Stack Web Development Internship', start_date: '2026-06-01', end_date: '2026-11-30', issued_on: '2026-12-05', status: 'Active', notes: 'Sample record for preview.' },
+  { certificate_number: 'LXS-INT-2026-0002', candidate_name: 'Meera Lakshmi', mobile: '9342320225', email: 'meera.lakshmi@example.com', program: 'UI/UX Design Internship', start_date: '2026-07-01', end_date: '2026-12-15', issued_on: '2026-12-20', status: 'Active', notes: 'Sample record for preview.' }
 ];
 
 const TEAM = [

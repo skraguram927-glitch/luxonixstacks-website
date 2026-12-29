@@ -300,56 +300,40 @@ SMOKE_VERBOSE=1 node scripts/smoke-test.js
 
 ---
 
-## 11. Real SMS OTP for internship certificate verification
+## 11. Email OTP for internship certificate verification
 
 The public verification page uses a two-step flow:
 
 1. Candidate enters the internship certificate number.
-2. A 6-digit OTP is sent to the mobile number registered on that certificate.
+2. A 6-digit OTP is sent to the email address registered on that certificate.
 3. After the OTP is verified, the internship details are shown.
 
-Without an SMS provider the app runs in **demo mode**: the OTP is shown on screen as “Demo OTP (SMS gateway not configured)” so the flow can be tested. No real SMS is sent in demo mode.
+Without email delivery configured the app runs in **demo mode**: the OTP is shown on screen as “Demo OTP (email delivery not configured)” so the flow can be tested. No real email is sent in demo mode.
 
-### Option A — MSG91 (recommended for India)
+### Email delivery
 
-1. Create an account at https://msg91.com and complete KYC / DLT registration for transactional SMS in India.
-2. Create an OTP/transactional SMS template containing the variable `{{otp}}` (for example: `{{otp}} is your Luxonixstacks internship certificate verification OTP. Valid for 10 minutes.`).
-3. Copy your **Auth Key** from the MSG91 dashboard.
-4. Set these values in `.env`:
+Email OTP uses the existing mailer path. Configure Resend (HTTPS, recommended on Render) or SMTP:
 
 ```env
-SMS_PROVIDER=msg91
-MSG91_AUTH_KEY=your_msg91_auth_key
-MSG91_SENDER_ID=LUXONX
-MSG91_TEMPLATE_ID=your_template_id
+# Resend
+RESEND_API_KEY=your_resend_api_key
+RESEND_FROM=Luxonixstacks <no-reply@your-verified-domain>
+
+# Or SMTP
+SMTP_HOST=smtp.gmail.com
+SMTP_PORT=465
+SMTP_SECURE=true
+SMTP_USER=your_smtp_user
+SMTP_PASS_NEW=your_smtp_app_password
 ```
-
-5. Restart the server: `node server.js`.
-6. Open `/verify`, enter `LXS-INT-2026-0001` and confirm the SMS arrives on the registered mobile number.
-
-### Option B — Twilio
-
-1. Create a Twilio account at https://www.twilio.com and buy/verify a sender number (or use a Messaging Service).
-2. For Indian recipients, complete DLT registration in Twilio (required by Indian telecom rules for SMS to +91 numbers).
-3. Set these values in `.env`:
-
-```env
-SMS_PROVIDER=twilio
-TWILIO_ACCOUNT_SID=your_account_sid
-TWILIO_AUTH_TOKEN=your_auth_token
-TWILIO_FROM=+1XXXXXXXXXX
-# Or use a Messaging Service instead of TWILIO_FROM:
-# TWILIO_MESSAGING_SERVICE_SID=MGXXXXXXXX
-```
-
-4. Restart the server and test the same way.
 
 ### Notes
 
+- Each internship certificate needs a valid registered email address (manage it in the MD Portal or CSV import) before an OTP can be sent.
 - The OTP is valid for 10 minutes, can be used once, and allows a maximum of 5 incorrect attempts.
-- The full mobile number is never shown before OTP verification; only the last 4 digits are shown.
-- If the SMS provider returns an error, the verification page shows the error and the server logs it. Check the provider dashboard for DLT/template/sender approval status.
-- To force demo mode even if credentials are present, set `SMS_PROVIDER=demo`.
+- The full email address is never shown before OTP verification; only a masked address is shown.
+- If email delivery returns an error, the verification page shows the error and the server logs it.
+- Existing certificates without an email address must be updated in the MD Portal before verification.
 
 ---
 

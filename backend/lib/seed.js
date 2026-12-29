@@ -55,8 +55,8 @@ async function seedDatabase() {
   if (!Number(internshipCount.c)) {
     for (const cert of INTERNSHIP_CERTIFICATES) {
       await db.run(
-        'INSERT INTO internship_certificates (certificate_number, candidate_name, mobile, program, start_date, end_date, issued_on, status, notes, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-        [cert.certificate_number, cert.candidate_name, cert.mobile, cert.program, cert.start_date, cert.end_date, cert.issued_on, cert.status, cert.notes, null, now, now]
+        'INSERT INTO internship_certificates (certificate_number, candidate_name, mobile, email, program, start_date, end_date, issued_on, status, notes, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        [cert.certificate_number, cert.candidate_name, cert.mobile, cert.email || '', cert.program, cert.start_date, cert.end_date, cert.issued_on, cert.status, cert.notes, null, now, now]
       );
     }
     console.log('[seed] Created sample internship certificate records.');

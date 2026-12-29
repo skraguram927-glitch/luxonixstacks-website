@@ -24,7 +24,7 @@
       ['Issued on', cert.issued_on || '—'],
       ['Status', cert.status],
       ['Issued by', cert.organisation || 'Luxonixstacks LLP'],
-      ['Registered mobile', cert.mobile_masked || '']
+      ['Registered email', cert.email_masked || '']
     ];
     box.className = 'verify-result show success';
     let html = '<div class="vr-head">OTP verified — certificate is valid</div>';
@@ -62,11 +62,11 @@
         const data = await post('/api/internship-certificates/request-otp', { certificate_number: number });
         lastNumber = number;
         otpBox.hidden = false;
-        masked.textContent = 'OTP sent to registered mobile ' + (data.masked_mobile || '******') + '. Enter the 6-digit OTP to continue.';
+        masked.textContent = 'OTP sent to registered email ' + (data.masked_email || '******') + '. Enter the 6-digit OTP to continue.';
         if (data.demo && data.demo_otp) {
-          demoNote.textContent = 'Demo OTP (SMS gateway not configured): ' + data.demo_otp;
+          demoNote.textContent = 'Demo OTP (email delivery not configured): ' + data.demo_otp;
         } else {
-          demoNote.textContent = 'SMS sent via ' + (data.provider || 'SMS gateway') + '.';
+          demoNote.textContent = 'Email sent via ' + (data.provider || 'email service') + '.';
         }
         otpInput.value = '';
         otpInput.focus();
