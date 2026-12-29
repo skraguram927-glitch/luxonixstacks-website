@@ -168,5 +168,31 @@ async function start() {
   process.on('SIGTERM', shutdown);
 }
 
+let handlerReady = null;
+async function handler(req, res) {
+  try {
+    if (!handlerReady) {
+      handlerReady = init().catch(err => { handlerReady = null; throw err; });
+    }
+    await handlerReady;
+    await handle(req, res);
+  } catch (err) {
+    const status = Number(err.status || 500);
+    if (status >= 500) console.error(`[handler] ${req.method} ${req.url}:`, err);
+    if (res.headersSent) { try { res.end(); } catch {} return; }
+    if (req.url && req.url.startsWith('/api/download/') && req.method === 'GET') {
+      return downloadErrorPage(res, status, err.status ? err.message : 'This download link is invalid, expired or has reached its limit.');
+    }
+    if (req.url && req.url.startsWith('/api/')) {
+      return sendJson(res, status, { ok: false, error: err.status ? err.message : 'Something went wrong. Please try again.' });
+    }
+    sendText(res, status, err.status ? err.message : 'Something went wrong.');
+  }
+}
+
 if (require.main === module) start().catch(err => { console.error('Failed to start:', err); process.exit(1); });
-module.exports = { handle, start, init };
+module.exports = handler;
+module.exports.handle = handle;
+module.exports.start = start;
+module.exports.init = init;
+module.exports.handler = handler;
