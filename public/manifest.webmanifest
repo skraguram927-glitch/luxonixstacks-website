@@ -1,0 +1,16 @@
+{
+  "name": "Luxonixstacks IT Solutions",
+  "short_name": "Luxonixstacks",
+  "description": "Luxonixstacks IT Solutions — software, cloud, data, hardware and internship certificate verification.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#0b6bd6",
+  "orientation": "portrait-primary",
+  "icons": [
+    { "src": "/assets/logo-mark.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/assets/logo-mark.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/assets/favicon.png", "sizes": "64x64", "type": "image/png", "purpose": "any" }
+  ]
+}

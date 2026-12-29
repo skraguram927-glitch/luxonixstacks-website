@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Document Access &amp; Approvals | Luxonixstacks IT Solutions</title>
+  <meta name="description" content="Request approved documents from Luxonixstacks LLP. Managing directors review every request; approved download links are emailed and time-limited.">
+  <meta name="theme-color" content="#05070d">
+  <link rel="icon" type="image/png" href="/assets/favicon.png">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <meta name="theme-color" content="#0b6bd6">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Luxonixstacks">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Sora:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/css/site.css">
+  <link rel="stylesheet" href="/css/zoho.css">
+</head>
+<body class="site-body">
+<a class="skip-link" href="#main">Skip to content</a>
+<div class="announcement"><span class="dot"></span><span id="announcementText">Controlled document room · Every external download is approved by a managing director</span></div>
+<header class="site-header" id="siteHeader">
+  <div class="container nav-wrap">
+    <a class="brand" href="/" aria-label="Luxonixstacks IT Solutions home"><img class="brand-mark" src="/assets/logo-mark.png" alt=""><span class="brand-text"><strong>Luxonixstacks</strong><small>IT SOLUTIONS</small></span></a>
+    <nav class="main-nav" id="mainNav" aria-label="Primary navigation">
+      <a href="/#services">Services</a><a href="/#software">Software</a><a href="/#about">About</a><a href="/#certifications">Verify Internship</a><a href="/careers">Careers</a><a href="/documents">Documents</a>
+    </nav>
+    <div class="nav-actions">
+      <a class="btn btn-ghost btn-sm" href="/portal">MD Portal</a>
+      <a class="btn btn-primary btn-sm" href="/#contact">Start a project</a>
+      <button class="nav-toggle" id="navToggle" aria-label="Open menu" aria-expanded="false" aria-controls="mainNav"><span></span></button>
+    </div>
+  </div>
+</header>
+
+<main id="main">
+  <section class="page-hero">
+    <div class="hero-grid-bg"></div>
+    <div class="container">
+      <div class="breadcrumb"><a href="/">Home</a><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 18 6-6-6-6"/></svg><span>Document access</span></div>
+      <h1>A controlled document room. <span class="gradient-text">Approved before it is downloaded.</span></h1>
+      <p>Company profiles, capability statements, compliance packs and other documents are released only with managing director approval. Request a file, track its status and download it through a secure, time-limited link.</p>
+      <div class="hero-meta"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/><path d="m9 12 2 2 4-4"/></svg> MD-approved releases</span><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg> Time-limited links</span><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/></svg> Full download audit trail</span></div>
+    </div>
+  </section>
+
+  <section class="section section-light">
+    <div class="container">
+      <div class="workflow-steps">
+        <div class="workflow-step reveal"><div class="ws-no">01</div><h3>Submit a request</h3><p>Choose a document and tell us who you are, your organisation and why you need it.</p></div>
+        <div class="workflow-step reveal reveal-delay-1"><div class="ws-no">02</div><h3>Managing director review</h3><p>A managing director reviews the request and approves or rejects it. You are notified by email.</p></div>
+        <div class="workflow-step reveal reveal-delay-2"><div class="ws-no">03</div><h3>Secure download</h3><p>Once approved, download the file using the link in your email or on this page. Links expire and have a download limit.</p></div>
+      </div>
+
+      <div class="docs-layout">
+        <div>
+          <div class="section-head reveal" style="margin-bottom:24px">
+            <div><div class="eyebrow">Available documents</div><h2 style="font-size:clamp(27px,3.4vw,38px)">Request a <span class="gradient-text">document.</span></h2></div>
+            <p style="font-size:14.5px">Each request is reviewed individually. Approved links are valid for 7 days and allow up to 3 downloads unless a managing director sets a different limit.</p>
+          </div>
+          <div class="docs-list" id="docsList">
+            <div class="skeleton" style="min-height:150px"></div><div class="skeleton" style="min-height:150px"></div>
+          </div>
+        </div>
+        <aside class="status-card reveal reveal-delay-1" id="statusCard">
+          <h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg> Track your request</h3>
+          <p>Enter the reference number from your request confirmation and the email address you used.</p>
+          <form id="statusForm" novalidate>
+            <div class="field"><label for="statusReference">Reference number</label><input id="statusReference" name="reference" type="text" placeholder="DL-261228-A1B2C3" autocomplete="off" spellcheck="false" required></div>
+            <div class="field"><label for="statusEmail">Email address</label><input id="statusEmail" name="email" type="email" placeholder="you@company.com" autocomplete="email" required></div>
+            <button class="btn btn-primary btn-block" type="submit" id="statusSubmit">Check status</button>
+          </form>
+          <div class="status-result" id="statusResult" role="status" aria-live="polite"></div>
+        </aside>
+      </div>
+    </div>
+  </section>
+</main>
+
+<div class="modal-backdrop" id="requestModal" role="dialog" aria-modal="true" aria-labelledby="requestModalTitle">
+  <div class="modal">
+    <div class="modal-head">
+      <div><h3 id="requestModalTitle">Request a document</h3><p id="requestDocTitle">Complete the details below for managing director review.</p></div>
+      <button class="modal-close" type="button" id="requestModalClose" aria-label="Close request form">&times;</button>
+    </div>
+    <div class="modal-body">
+      <form id="requestForm" novalidate>
+        <input type="hidden" name="document_id" id="requestDocumentId">
+        <input class="hp" type="text" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
+        <div class="form-grid">
+          <div class="field"><label for="rName">Full name <span class="req">*</span></label><input id="rName" name="name" type="text" autocomplete="name" placeholder="Your name" required maxlength="120"></div>
+          <div class="field"><label for="rEmail">Email <span class="req">*</span></label><input id="rEmail" name="email" type="email" autocomplete="email" placeholder="you@company.com" required maxlength="190"></div>
+          <div class="field"><label for="rPhone">Phone</label><input id="rPhone" name="phone" type="tel" autocomplete="tel" placeholder="+91 98765 43210" maxlength="30"></div>
+          <div class="field"><label for="rOrg">Organisation</label><input id="rOrg" name="organization" type="text" autocomplete="organization" placeholder="Your company" maxlength="160"></div>
+          <div class="field full"><label for="rPurpose">Purpose of download <span class="req">*</span></label><textarea id="rPurpose" name="purpose" placeholder="e.g. Vendor registration, tender submission, partnership evaluation" required maxlength="1000" style="min-height:96px"></textarea></div>
+        </div>
+        <div class="form-note">Your details are shared only with Luxonixstacks managing directors for the purpose of reviewing this request. Approved links are emailed to the address above.</div>
+        <div style="margin-top:18px"><button class="btn btn-primary btn-lg btn-block" type="submit" id="requestSubmit">Submit request</button></div>
+        <div class="form-status" id="requestStatus" role="status" aria-live="polite"></div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<footer class="site-footer">
+  <div class="container">
+    <div class="footer-grid">
+      <div class="footer-brand"><a class="footer-logo" href="/" aria-label="Luxonixstacks IT Solutions home"><img src="/assets/logo-mark.png" alt=""><span><strong>Luxonixstacks</strong><small>IT SOLUTIONS</small></span></a><p>Enterprise-grade software, cloud, data and managed IT — engineered in Salem, Tamil Nadu with partner-level ownership.</p><div class="footer-cert-line"><span>MCA</span><span>MSME</span><span>ISO 9001:2015 (Non-IAF)</span><span>Startup India</span></div></div>
+      <div class="footer-col"><h4>Company</h4><ul><li><a href="/#about">About us</a></li><li><a href="/#leadership">Leadership</a></li><li><a href="/#certifications">Internship verification</a></li><li><a href="/careers">Careers</a></li></ul></div>
+      <div class="footer-col"><h4>Solutions</h4><ul><li><a href="/#services">Services</a></li><li><a href="/#software">Software</a></li><li><a href="/#certifications">Internship verification</a></li><li><a href="/documents">Document access</a></li><li><a href="/portal">MD Portal</a></li></ul></div>
+      <div class="footer-col footer-contact-col"><h4>Contact</h4><ul class="footer-contact"><li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg><span>Mallur, Salem, Tamil Nadu 636203</span></li><li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-10 6L2 7"/></svg><a href="mailto:luxonixstacks@gmail.com">luxonixstacks@gmail.com</a></li><li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.8 19.8 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.12 4.18 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.69 2.8a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.9.33 1.84.56 2.8.69A2 2 0 0 1 22 16.92Z"/></svg><a href="tel:+919342320225">+91 93423 20225</a></li></ul></div>
+    </div>
+    <div class="footer-bottom"><p>© <span id="footerYear">2026</span> Luxonixstacks LLP. All rights reserved.</p><div class="fb-links"><a href="/#certifications">Verify internship certificate</a><a href="/documents">Document requests</a><a href="/careers">Careers</a><a href="/portal">Managing Director Portal</a></div></div>
+  </div>
+</footer>
+<div class="toast-stack" id="toastStack" aria-live="polite"></div>
+<script src="/js/main.js" defer></script>
+<script src="/js/documents.js" defer></script>
+</body>
+</html>

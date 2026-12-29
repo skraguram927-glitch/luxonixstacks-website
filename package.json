@@ -1,0 +1,20 @@
+{
+  "name": "luxonixstacks-website",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Luxonixstacks IT Solutions \u2014 corporate website, certificate verification and managing director portal. Zero npm install needed for local SQLite mode; mysql2 is only required for DB_CLIENT=mysql.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "seed": "node scripts/seed.js",
+    "test": "node scripts/smoke-test.js"
+  },
+  "engines": {
+    "node": ">=22.5"
+  },
+  "dependencies": {
+    "mysql2": "^3.14.1",
+    "xlsx": "^0.18.5"
+  }
+}

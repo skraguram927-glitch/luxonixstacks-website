@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <title>Managing Director Portal | Luxonixstacks IT Solutions</title>
+  <link rel="icon" type="image/png" href="/assets/favicon.png">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <meta name="theme-color" content="#0b6bd6">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Luxonixstacks">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Sora:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/css/portal.css">
+</head>
+<body>
+<div id="toastStack" class="toast-stack" aria-live="polite"></div>
+
+<!-- ============================== LOGIN ============================== -->
+<section class="login-view" id="loginView">
+  <div class="login-visual">
+    <a class="login-brand" href="/" aria-label="Luxonixstacks home"><img src="/assets/logo-mark.png" alt=""><span class="login-brand-text"><strong>Luxonixstacks</strong><small>IT SOLUTIONS</small></span></a>
+    <div class="login-hero">
+      <div class="eyebrow">Managing Director Portal</div>
+      <h1>Run the firm from <span>one control room.</span></h1>
+      <p>Enquiries, applications, visitor insights, internship certificates, documents and the public website — reviewed, approved and updated by the managing directors of Luxonixstacks LLP.</p>
+      <div class="login-features">
+        <div class="login-feature"><span class="lf-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6M9 13h6M9 17h6"/></svg></span><span>Approve or reject every external document download</span></div>
+        <div class="login-feature"><span class="lf-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></span><span>Edit website content, team profiles and openings in real time</span></div>
+        <div class="login-feature"><span class="lf-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18M7 16l4-5 3 3 5-7"/></svg></span><span>See leads, applications and visitor activity as they happen</span></div>
+        <div class="login-feature"><span class="lf-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/><path d="m9 12 2 2 4-4"/></svg></span><span>Role-based access with hashed passwords and an audit trail</span></div>
+      </div>
+    </div>
+    <div class="login-foot"><span>© <span id="loginYear">2026</span> Luxonixstacks LLP</span><a href="/">Back to website</a><a href="/#certifications">Internship verification</a><a href="/documents">Document access</a></div>
+  </div>
+  <div class="login-panel">
+    <div class="login-card">
+      <div class="lc-badge">Authorised access only</div>
+      <h2>Managing Director sign in</h2>
+      <p>Use your partner login ID and password. Each managing director has an individual account.</p>
+      <div class="login-error" id="loginError" role="alert" hidden></div>
+      <form id="loginForm" novalidate>
+        <div class="field">
+          <label for="loginId">Partner login ID</label>
+          <input id="loginId" name="username" type="text" placeholder="e.g. partner1" autocomplete="username" autocapitalize="none" spellcheck="false" required>
+        </div>
+        <div class="field">
+          <label for="loginPassword">Password</label>
+          <div class="input-wrap">
+            <input id="loginPassword" name="password" type="password" placeholder="Enter your password" autocomplete="current-password" required>
+            <button class="pw-toggle" type="button" id="pwToggle" aria-label="Show password"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></button>
+          </div>
+        </div>
+        <button class="btn btn-primary btn-block" type="submit" id="loginSubmit" style="margin-top:6px;padding:12px 16px;font-size:13.5px">Sign in to portal <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
+      </form>
+      <div class="login-hint"><b>Partner login IDs:</b> partner1 (Raguram SK), partner2 (Logeshwaran M), partner3 (Jeevika K). You can also sign in with your first name. Never share your password — every action is recorded against your account.</div>
+      <a class="back-link" href="/">← Back to luxonixstacks website</a>
+    </div>
+  </div>
+</section>
+
+<!-- ============================== APP ============================== -->
+<div class="app-view" id="appView" hidden>
+  <div class="sidebar-backdrop" id="sidebarBackdrop"></div>
+  <aside class="sidebar" id="sidebar">
+    <a class="sidebar-brand" href="/" aria-label="Luxonixstacks home">
+      <img src="/assets/logo-mark.png" alt="">
+      <span class="sb-text"><strong>Luxonixstacks</strong><small>MD PORTAL</small></span>
+    </a>
+    <nav class="sidebar-nav" aria-label="Portal sections">
+      <div class="nav-label">Workspace</div>
+      <button class="nav-item active" data-section="overview" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg><span>Overview</span></button>
+      <button class="nav-item" data-section="leads" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2Z"/></svg><span>Enquiries</span><span class="nav-badge" id="badgeLeads" hidden>0</span></button>
+      <button class="nav-item" data-section="applications" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M2 13h20"/></svg><span>Applications</span><span class="nav-badge" id="badgeApplications" hidden>0</span></button>
+      <button class="nav-item" data-section="visitors" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg><span>Visitor insights</span></button>
+      <div class="nav-label">Operations</div>
+      <button class="nav-item" data-section="careers" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M2 13h20"/></svg><span>Job openings</span></button>
+      <button class="nav-item" data-section="internship-certificates" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M22 10 12 5 2 10l10 5 10-5Z"/><path d="M6 12v5c3 2 9 2 12 0v-5"/></svg><span>Internship certificates</span></button>
+      <button class="nav-item" data-section="products" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18M16 10a4 4 0 0 1-8 0"/></svg><span>Products &amp; pricing</span></button>
+      <button class="nav-item" data-section="projects" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m3 16 5-5 4 4 3-3 6 6"/></svg><span>Projects</span></button>
+      <button class="nav-item" data-section="staff" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg><span>Staff accounts</span></button>
+      <button class="nav-item" data-section="team" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg><span>Managing directors</span></button>
+      <div class="nav-label">Documents</div>
+      <button class="nav-item" data-section="documents" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/></svg><span>Document room</span></button>
+      <button class="nav-item" data-section="requests" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/><path d="m9 12 2 2 4-4"/></svg><span>Download approvals</span><span class="nav-badge warn" id="badgeRequests" hidden>0</span></button>
+      <div class="nav-label">Website &amp; system</div>
+      <button class="nav-item" data-section="content" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg><span>Website content</span></button>
+      <button class="nav-item" data-section="mails" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-10 6L2 7"/></svg><span>Email outbox</span></button>
+      <button class="nav-item" data-section="audit" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 8v4l3 2"/><circle cx="12" cy="12" r="9"/></svg><span>Audit &amp; backup</span></button>
+    </nav>
+    <div class="sidebar-foot">
+      <div class="sb-user">
+        <div class="sb-avatar" id="sbAvatar">LX</div>
+        <div><div class="sb-name" id="sbName">Managing Director</div><div class="sb-role" id="sbRole">Luxonixstacks LLP</div></div>
+      </div>
+      <div class="foot-links">
+        <a class="btn btn-ghost btn-sm" href="/" target="_blank" rel="noopener">Website</a>
+        <button class="btn btn-ghost btn-sm" type="button" id="logoutBtn">Logout</button>
+      </div>
+    </div>
+  </aside>
+
+  <div class="main-wrap">
+    <header class="topbar">
+      <button class="tb-menu" type="button" id="menuBtn" aria-label="Open navigation"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
+      <div class="tb-title"><h1 id="pageTitle">Overview</h1><p id="pageSubtitle">Your firm at a glance</p></div>
+      <div class="tb-actions">
+        <button class="btn btn-ghost btn-sm" type="button" id="changePasswordBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg><span class="hide-sm">Password</span></button>
+        <div class="tb-user"><div class="tb-avatar" id="tbAvatar">LX</div><span id="tbName">Managing Director</span></div>
+      </div>
+    </header>
+    <main class="view-root" id="viewRoot"><div class="page-loading"><div class="skeleton"></div><div class="skeleton" style="min-height:260px"></div><div class="skeleton" style="min-height:260px"></div></div></main>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="portalModal" role="dialog" aria-modal="true" aria-labelledby="portalModalTitle">
+  <div class="p-modal" id="portalModalCard">
+    <div class="p-modal-head"><div><h3 id="portalModalTitle">Details</h3><p id="portalModalSubtitle"></p></div><button class="p-modal-close" type="button" id="portalModalClose" aria-label="Close">&times;</button></div>
+    <div class="p-modal-body" id="portalModalBody"></div>
+  </div>
+</div>
+
+<script src="/js/portal.js" defer></script>
+</body>
+</html>

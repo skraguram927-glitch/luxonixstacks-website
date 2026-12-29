@@ -1,0 +1,47 @@
+services:
+  - type: web
+    name: luxonixstacks-website
+    runtime: docker
+    plan: starter
+    healthCheckPath: /api/health
+    disk:
+      name: luxonix-data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: "3000"
+      - key: SITE_URL
+        value: https://www.luxonixstacks.in
+      - key: CANONICAL_HOST
+        value: www.luxonixstacks.in
+      - key: DB_CLIENT
+        value: sqlite
+      - key: SQLITE_FILE
+        value: /var/data/luxonix.sqlite
+      - key: STORAGE_DIR
+        value: /var/data/storage
+      - key: SMS_PROVIDER
+        value: msg91
+      - key: MSG91_AUTH_KEY
+        sync: false
+      - key: MSG91_SENDER_ID
+        value: LUXONX
+      - key: MSG91_TEMPLATE_ID
+        sync: false
+      - key: SMTP_HOST
+        value: smtp.gmail.com
+      - key: SMTP_PORT
+        value: "465"
+      - key: SMTP_SECURE
+        value: "true"
+      - key: SMTP_USER
+        value: luxonixstacks@gmail.com
+      - key: SMTP_PASS_NEW
+        sync: false
+      - key: MAIL_FROM
+        value: Luxonixstacks Website <luxonixstacks@gmail.com>
+      - key: MAIL_TO
+        value: luxonixstacks@gmail.com
