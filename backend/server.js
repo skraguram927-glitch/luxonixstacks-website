@@ -117,10 +117,6 @@ async function handle(req, res) {
   const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
   const pathname = url.pathname.replace(/\/+$/, '') || '/';
 
-  if (pathname === '/api/index.js' && url.searchParams.get('__debug') === '1') {
-    return sendJson(res, 200, { url: req.url, headers: req.headers });
-  }
-
   if (config.canonicalHost && !pathname.startsWith('/api/') && (req.method === 'GET' || req.method === 'HEAD')) {
     const host = requestHost(req).replace(/:\d+$/, '');
     if (host && host !== config.canonicalHost) {
