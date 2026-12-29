@@ -117,6 +117,11 @@ async function handle(req, res) {
   const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
   const pathname = url.pathname.replace(/\/+$/, '') || '/';
 
+  if (pathname === '/api/outbound-ip' && req.method === 'GET') {
+    try { const r = await fetch('https://api.ipify.org?format=json'); return sendJson(res, 200, await r.json()); }
+    catch (e) { return sendJson(res, 500, { ok: false, error: e.message }); }
+  }
+
   if (config.canonicalHost && !pathname.startsWith('/api/') && (req.method === 'GET' || req.method === 'HEAD')) {
     const host = requestHost(req).replace(/:\d+$/, '');
     if (host && host !== config.canonicalHost) {
