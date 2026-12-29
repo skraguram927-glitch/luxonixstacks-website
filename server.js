@@ -150,7 +150,7 @@ async function start() {
       sendText(res, status, err.status ? err.message : 'Something went wrong.');
     });
   });
-  server.listen(config.port, () => {
+  server.listen(config.port, '0.0.0.0', () => {
     console.log(`\n  Luxonixstacks website is running\n  → ${config.siteUrl}\n  → Portal: ${config.siteUrl}/portal\n  → Database: ${db.client}${db.client === 'sqlite' ? ` (${config.db.sqliteFile})` : ''}\n  → Storage: ${config.storage.driver}\n  → Email: ${config.smtp.pass ? 'SMTP configured' : 'outbox mode (SMTP_PASS not set)'}\n`);
   });
   const shutdown = async () => { server.close(); await db.close().catch(() => {}); process.exit(0); };

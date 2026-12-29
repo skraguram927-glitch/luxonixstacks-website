@@ -11,8 +11,6 @@ services:
     envVars:
       - key: NODE_ENV
         value: production
-      - key: PORT
-        value: "3000"
       - key: SITE_URL
         value: https://www.luxonixstacks.in
       - key: CANONICAL_HOST
