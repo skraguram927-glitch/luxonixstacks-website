@@ -373,3 +373,17 @@ TWILIO_FROM=+1XXXXXXXXXX
 - Cloud storage requires bucket credentials; local storage is the default.
 - There is no payment gateway or public customer login in this scope — the portal is for managing directors, and external parties use document-request tracking and OTP-based internship certificate verification without an account.
 - This is a single-server Node application; for horizontal scaling use MySQL and S3-compatible storage, and run a shared rate-limit store if needed.
+
+---
+
+## 11. Deployment
+
+### Vercel
+
+The repository includes `vercel.json` and `api/index.js` for Vercel. Import `skraguram927-glitch/luxonixstacks-website` at https://vercel.com/new, choose **Framework Preset: Other**, add the environment variables, and deploy. Full step-by-step instructions are in [`HOSTING-GUIDE.md`](HOSTING-GUIDE.md).
+
+Vercel uses an ephemeral `/tmp` filesystem, so SQLite and uploaded files reset on redeploy/restart. For permanent data, configure external MySQL and S3-compatible storage.
+
+### Render
+
+`render.yaml` and `Dockerfile` support a Render Docker web service with a persistent disk. See [`HOSTING-GUIDE.md`](HOSTING-GUIDE.md) for the Render steps.

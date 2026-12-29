@@ -1,6 +1,63 @@
 # Easiest way to host Luxonixstacks on a public domain
 
-## Recommended: Render.com
+## Deploy on Vercel
+
+This repository includes `vercel.json` and `api/index.js`, so it can be imported directly into Vercel as a serverless Node app.
+
+### Step 1 — Import the repository
+
+1. Open https://vercel.com/new and sign in with GitHub.
+2. Find and import `skraguram927-glitch/luxonixstacks-website`.
+3. If the repository is not listed, click **Adjust GitHub App Permissions** and grant access.
+4. Use these project settings:
+   - **Framework Preset:** Other
+   - **Root Directory:** `./`
+   - **Build Command:** leave empty
+   - **Output Directory:** leave empty
+   - **Install Command:** leave default
+
+### Step 2 — Add environment variables
+
+Add these in **Environment Variables** for Production, Preview and Development:
+
+```env
+SITE_URL=https://www.luxonixstacks.in
+CANONICAL_HOST=www.luxonixstacks.in
+SMS_PROVIDER=msg91
+SMTP_USER=luxonixstacks@gmail.com
+SMTP_PASS_NEW=your_16_character_gmail_app_password
+SMTP_HOST=smtp.gmail.com
+SMTP_PORT=465
+SMTP_SECURE=true
+MAIL_TO=luxonixstacks@gmail.com
+MSG91_AUTH_KEY=your_msg91_auth_key
+MSG91_TEMPLATE_ID=your_msg91_template_id
+```
+
+Do not commit these values to GitHub.
+
+### Step 3 — Deploy and verify
+
+1. Click **Deploy** and wait 1–3 minutes.
+2. Open `https://<your-project>.vercel.app/api/health`.
+3. The response must contain `"service":"luxonixstacks-website"` and `"ok":true`.
+4. Open the MD portal at `https://<your-project>.vercel.app/portal`.
+
+### Step 4 — Connect the custom domain
+
+1. In Vercel, open **Settings → Domains**.
+2. Add `www.luxonixstacks.in` first, then `luxonixstacks.in`.
+3. Set `www.luxonixstacks.in` as the primary domain.
+4. Update GoDaddy DNS to the exact records Vercel shows.
+5. Remove the domain from any older Vercel project first if Vercel says it is already in use.
+
+### Important Vercel storage note
+
+Vercel serverless functions use an ephemeral `/tmp` filesystem. The SQLite database and uploaded files will reset when the function restarts or redeploys. The site works for preview and testing, but for permanent MD portal data, certificate uploads and enquiries, configure external MySQL (`DB_CLIENT=mysql`, `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME`) and S3-compatible storage (`STORAGE_DRIVER=s3`, `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`).
+
+---
+
+## Alternative: Render.com
 
 Render gives you a public HTTPS address like `https://luxonixstacks.onrender.com` and can be opened on any mobile phone.
 
