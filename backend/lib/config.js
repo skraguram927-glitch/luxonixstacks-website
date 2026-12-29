@@ -54,6 +54,10 @@ const config = {
     pass: (function () { var v = process.env.SMTP_PASS_NEW || process.env.SMTP_PASS || ((process.env.SMTP_PASS_A && process.env.SMTP_PASS_B) ? (process.env.SMTP_PASS_A + process.env.SMTP_PASS_B) : ''); return String(v).replace(/[^A-Za-z0-9]/g, ''); })()
   },
   mailFrom: process.env.MAIL_FROM || 'Luxonixstacks Website <luxonixstacks@gmail.com>',
+  resend: {
+    apiKey: process.env.RESEND_API_KEY || '',
+    from: process.env.RESEND_FROM || process.env.MAIL_FROM || 'Luxonixstacks Website <onboarding@resend.dev>'
+  },
   mailTo: process.env.MAIL_TO || 'luxonixstacks@gmail.com',
   google: {
     mapsApiKey: process.env.GOOGLE_MAPS_API_KEY || '',
