@@ -131,10 +131,20 @@ async function handle(req, res) {
   sendText(res, 404, 'Not found');
 }
 
+let initPromise = null;
+function init() {
+  if (!initPromise) {
+    initPromise = (async () => {
+      await db.init();
+      await seedDatabase();
+      await syncFromDataDir(true).catch(() => {});
+    })().catch(err => { initPromise = null; throw err; });
+  }
+  return initPromise;
+}
+
 async function start() {
-  await db.init();
-  await seedDatabase();
-  await syncFromDataDir(true).catch(() => {});
+  await init();
   setInterval(() => { syncFromDataDir(false).catch(() => {}); }, 15000).unref();
   const server = http.createServer((req, res) => {
     handle(req, res).catch(err => {
@@ -159,4 +169,4 @@ async function start() {
 }
 
 if (require.main === module) start().catch(err => { console.error('Failed to start:', err); process.exit(1); });
-module.exports = { handle, start };
+module.exports = { handle, start, init };
