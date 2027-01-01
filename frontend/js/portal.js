@@ -804,10 +804,16 @@
         h('div', { style: { display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' } }, pill(c.status, String(c.status || '').toLowerCase() === 'active' ? 'success' : 'danger')),
         h('h3', { text: c.candidate_name }),
         h('p', { class: 'muted small', text: c.program || '' }),
+        h('div', { class: 'detail-box mono small', text: 'Ref: ' + (c.reference_number || '—') }),
         h('div', { class: 'detail-box mono small', text: c.certificate_number }),
         h('p', { class: 'small', text: 'Mobile: ' + (c.mobile || '—') }),
         h('p', { class: 'small', text: 'Email: ' + (c.email || '—') }),
         h('p', { class: 'small muted', text: (c.start_date || '—') + ' to ' + (c.end_date || '—') + ' · Issued ' + (c.issued_on || '—') }),
+        h('p', { class: 'small muted', text: 'Certificate PDF: ' + (c.certificate_file_key ? 'Uploaded (' + (c.certificate_file_name || 'PDF') + ')' : 'Auto-generated fallback') + ' · Offer letter PDF: ' + (c.offer_letter_file_key ? 'Uploaded (' + (c.offer_letter_file_name || 'PDF') + ')' : 'Auto-generated fallback') }),
+        h('div', { style: { display: 'flex', gap: '6px', flexWrap: 'wrap', marginTop: '8px' } },
+          h('a', { class: 'btn btn-ghost btn-sm', href: '/api/admin/internship-certificates/' + c.id + '/certificate', target: '_blank', rel: 'noopener', html: icon('download') + '<span>Certificate PDF</span>' }),
+          h('a', { class: 'btn btn-ghost btn-sm', href: '/api/admin/internship-certificates/' + c.id + '/offer-letter', target: '_blank', rel: 'noopener', html: icon('download') + '<span>Offer letter PDF</span>' })
+        ),
         h('div', { class: 'ja-foot' },
           h('button', { class: 'btn btn-ghost btn-sm', type: 'button', html: icon('edit') + '<span>Edit</span>', on: { click: () => openInternshipModal(c) } }),
           h('button', { class: 'btn btn-danger btn-sm', type: 'button', html: icon('trash') + '<span>Delete</span>', on: { click: () => deleteInternship(c) } })
@@ -817,6 +823,7 @@
     root.appendChild(grid);
   }
   function openInternshipModal(cert) {
+    const reference = h('input', { type: 'text', value: cert ? cert.reference_number || '' : '', placeholder: 'Leave blank to auto-generate (LSISR2026001)', maxLength: 80, style: { textTransform: 'uppercase' } });
     const number = h('input', { type: 'text', value: cert ? cert.certificate_number : '', placeholder: 'Leave blank to auto-generate (LXS-INT-YYYY-0001)', maxLength: 80, style: { textTransform: 'uppercase' } });
     const name = h('input', { type: 'text', value: cert ? cert.candidate_name : '', placeholder: 'Candidate full name', maxLength: 160 });
     const mobile = h('input', { type: 'tel', value: cert ? cert.mobile || '' : '', placeholder: '10-digit registered mobile number', maxLength: 20 });
@@ -827,32 +834,62 @@
     const issued = h('input', { type: 'date', value: cert ? cert.issued_on || '' : '' });
     const status = h('select', null); ['Active', 'Revoked'].forEach(v => status.appendChild(h('option', { value: v, text: v, selected: cert ? cert.status === v : v === 'Active' })));
     const notes = h('textarea', { value: cert ? cert.notes || '' : '', placeholder: 'Internal notes (optional)', maxLength: 2000 });
+
+    const certFileInput = h('input', { type: 'file', id: 'internshipCertFile', accept: 'application/pdf,.pdf' });
+    const certFileName = h('strong', { text: cert && cert.certificate_file_key ? 'Current: ' + (cert.certificate_file_name || 'certificate.pdf') + ' — choose a replacement (optional)' : 'Choose certificate PDF (optional)' });
+    certFileInput.addEventListener('change', () => { const f = certFileInput.files && certFileInput.files[0]; if (f) certFileName.textContent = f.name + ' (' + formatBytes(f.size) + ')'; });
+    const removeCert = cert && cert.certificate_file_key ? h('input', { type: 'checkbox' }) : null;
+
+    const offerFileInput = h('input', { type: 'file', id: 'internshipOfferFile', accept: 'application/pdf,.pdf' });
+    const offerFileName = h('strong', { text: cert && cert.offer_letter_file_key ? 'Current: ' + (cert.offer_letter_file_name || 'offer-letter.pdf') + ' — choose a replacement (optional)' : 'Choose offer letter PDF (optional)' });
+    offerFileInput.addEventListener('change', () => { const f = offerFileInput.files && offerFileInput.files[0]; if (f) offerFileName.textContent = f.name + ' (' + formatBytes(f.size) + ')'; });
+    const removeOffer = cert && cert.offer_letter_file_key ? h('input', { type: 'checkbox' }) : null;
+
     const saveBtn = h('button', { class: 'btn btn-primary', type: 'button', text: cert ? 'Save changes' : 'Add certificate' });
     const body = h('div', null,
-      h('div', { class: 'field' }, h('label', { text: 'Certificate number' }), number, h('span', { class: 'hint', text: 'Leave blank to auto-generate. The candidate uses this number on the verification page.' })),
+      h('div', { class: 'field-row' }, h('div', { class: 'field' }, h('label', { text: 'Reference number' }), reference, h('span', { class: 'hint', text: 'Leave blank to auto-generate sequentially from LSISR2026001.' })), h('div', { class: 'field' }, h('label', { text: 'Certificate number' }), number, h('span', { class: 'hint', text: 'Leave blank to auto-generate. The candidate can use this number, the reference number, or registered email on the verification page.' }))),
       h('div', { class: 'field-row' }, h('div', { class: 'field' }, h('label', { text: 'Candidate name *' }), name), h('div', { class: 'field' }, h('label', { text: 'Registered mobile *' }), mobile)),
-      h('div', { class: 'field' }, h('label', { text: 'Registered email *' }), email, h('span', { class: 'hint', text: 'OTP is sent to this email address.' })),
+      h('div', { class: 'field' }, h('label', { text: 'Registered email *' }), email, h('span', { class: 'hint', text: 'OTP and verified certificate/offer letter are sent to this email address.' })),
       h('div', { class: 'field' }, h('label', { text: 'Internship / programme *' }), program),
       h('div', { class: 'field-row-3' }, h('div', { class: 'field' }, h('label', { text: 'Start date' }), start), h('div', { class: 'field' }, h('label', { text: 'End date' }), end), h('div', { class: 'field' }, h('label', { text: 'Issued on' }), issued)),
       h('div', { class: 'field-row' }, h('div', { class: 'field' }, h('label', { text: 'Status' }), status), h('div', { class: 'field' }, h('label', { text: 'Notes' }), notes)),
+      h('div', { class: 'field' }, h('label', { text: 'Certificate PDF (upload)' }),
+        h('label', { class: 'file-drop', for: 'internshipCertFile' }, h('span', { html: icon('upload') }), h('span', { class: 'fd-text' }, certFileName, h('span', { text: 'PDF only · max 15 MB · if not uploaded, a safe auto-generated certificate PDF is used' })), certFileInput)),
+      removeCert ? h('label', { style: { display: 'flex', alignItems: 'center', gap: '7px', fontSize: '12px', color: 'var(--muted)', marginBottom: '10px' } }, removeCert, 'Remove uploaded certificate PDF (use auto-generated fallback)') : null,
+      h('div', { class: 'field' }, h('label', { text: 'Offer letter PDF (upload)' }),
+        h('label', { class: 'file-drop', for: 'internshipOfferFile' }, h('span', { html: icon('upload') }), h('span', { class: 'fd-text' }, offerFileName, h('span', { text: 'PDF only · max 15 MB · if not uploaded, a safe auto-generated offer letter PDF is used' })), offerFileInput)),
+      removeOffer ? h('label', { style: { display: 'flex', alignItems: 'center', gap: '7px', fontSize: '12px', color: 'var(--muted)', marginBottom: '10px' } }, removeOffer, 'Remove uploaded offer letter PDF (use auto-generated fallback)') : null,
       h('div', { class: 'p-modal-foot' }, h('button', { class: 'btn btn-ghost', type: 'button', text: 'Cancel', on: { click: () => closeModal() } }), saveBtn)
     );
     saveBtn.addEventListener('click', async () => {
-      const payload = { certificate_number: number.value, candidate_name: name.value, mobile: mobile.value, email: email.value, program: program.value, start_date: start.value, end_date: end.value, issued_on: issued.value, status: status.value, notes: notes.value };
+      const payload = { reference_number: reference.value, certificate_number: number.value, candidate_name: name.value, mobile: mobile.value, email: email.value, program: program.value, start_date: start.value, end_date: end.value, issued_on: issued.value, status: status.value, notes: notes.value };
       if (String(payload.candidate_name).trim().length < 2) { toast('Candidate name is required.', 'error'); name.focus(); return; }
       if (!/^[0-9+\-\s()]{10,18}$/.test(String(payload.mobile).trim())) { toast('Enter a valid mobile number.', 'error'); mobile.focus(); return; }
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(payload.email).trim())) { toast('Enter a valid registered email address.', 'error'); email.focus(); return; }
       if (String(payload.program).trim().length < 3) { toast('Internship / programme is required.', 'error'); program.focus(); return; }
+      const certFile = certFileInput.files && certFileInput.files[0];
+      const offerFile = offerFileInput.files && offerFileInput.files[0];
+      const isPdf = f => f && /\.pdf$/i.test(f.name) && (f.type === '' || f.type === 'application/pdf');
+      if (certFile && !isPdf(certFile)) { toast('Certificate file must be a PDF.', 'error'); return; }
+      if (offerFile && !isPdf(offerFile)) { toast('Offer letter file must be a PDF.', 'error'); return; }
+      if (certFile && certFile.size > 15 * 1024 * 1024) { toast('Certificate PDF must be 15 MB or smaller.', 'error'); return; }
+      if (offerFile && offerFile.size > 15 * 1024 * 1024) { toast('Offer letter PDF must be 15 MB or smaller.', 'error'); return; }
+      const fd = new FormData();
+      Object.keys(payload).forEach(k => fd.append(k, payload[k]));
+      if (certFile) fd.append('certificate_file', certFile);
+      if (offerFile) fd.append('offer_letter_file', offerFile);
+      if (removeCert && removeCert.checked) fd.append('remove_certificate_file', '1');
+      if (removeOffer && removeOffer.checked) fd.append('remove_offer_letter_file', '1');
       saveBtn.disabled = true; saveBtn.textContent = 'Saving…';
       try {
-        if (cert) await api('/api/admin/internship-certificates/' + cert.id, { method: 'PUT', body: payload }); else await api('/api/admin/internship-certificates', { method: 'POST', body: payload });
+        if (cert) await api('/api/admin/internship-certificates/' + cert.id, { method: 'PUT', body: fd }); else await api('/api/admin/internship-certificates', { method: 'POST', body: fd });
         toast(cert ? 'Internship certificate updated.' : 'Internship certificate added.', 'success'); closeModal(); if (state.section === 'internship-certificates') renderInternshipCertificates();
       } catch (err) { toast(err.message, 'error'); saveBtn.disabled = false; saveBtn.textContent = cert ? 'Save changes' : 'Add certificate'; }
     });
-    openModal(cert ? 'Edit internship certificate' : 'Add internship certificate', body, { wide: true, subtitle: 'The candidate verifies this certificate with the certificate number and an email OTP.' });
+    openModal(cert ? 'Edit internship certificate' : 'Add internship certificate', body, { wide: true, subtitle: 'The candidate can verify with certificate number, reference number, or registered email and an email OTP.' });
   }
   async function deleteInternship(cert) {
-    if (!(await confirmAction('Delete internship certificate?', 'Delete "' + cert.certificate_number + '" for ' + cert.candidate_name + '? The candidate will no longer be able to verify it.', 'Delete certificate'))) return;
+    if (!(await confirmAction('Delete internship certificate?', 'Delete "' + cert.certificate_number + '" (' + (cert.reference_number || '') + ') for ' + cert.candidate_name + '? The candidate will no longer be able to verify it.', 'Delete certificate'))) return;
     try { await api('/api/admin/internship-certificates/' + cert.id, { method: 'DELETE' }); toast('Internship certificate deleted.', 'success'); if (state.section === 'internship-certificates') renderInternshipCertificates(); }
     catch (err) { toast(err.message, 'error'); }
   }

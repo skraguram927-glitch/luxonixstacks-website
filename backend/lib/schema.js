@@ -169,6 +169,7 @@ const SQLITE = [
 `CREATE TABLE IF NOT EXISTS internship_certificates (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   certificate_number TEXT NOT NULL UNIQUE,
+  reference_number TEXT NOT NULL UNIQUE,
   candidate_name TEXT NOT NULL,
   mobile TEXT NOT NULL,
   email TEXT NOT NULL DEFAULT '',
@@ -178,11 +179,28 @@ const SQLITE = [
   issued_on TEXT DEFAULT '',
   status TEXT NOT NULL DEFAULT 'Active',
   notes TEXT DEFAULT '',
+  certificate_file_key TEXT DEFAULT '',
+  certificate_file_name TEXT DEFAULT '',
+  certificate_file_mime TEXT DEFAULT '',
+  certificate_file_size INTEGER NOT NULL DEFAULT 0,
+  offer_letter_file_key TEXT DEFAULT '',
+  offer_letter_file_name TEXT DEFAULT '',
+  offer_letter_file_mime TEXT DEFAULT '',
+  offer_letter_file_size INTEGER NOT NULL DEFAULT 0,
   created_by INTEGER,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 )`,
 `CREATE INDEX IF NOT EXISTS idx_internship_cert_number ON internship_certificates(certificate_number)`,
+`CREATE TABLE IF NOT EXISTS internship_download_tokens (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  certificate_id INTEGER NOT NULL,
+  kind TEXT NOT NULL,
+  token_hash TEXT NOT NULL UNIQUE,
+  expires_at TEXT NOT NULL,
+  created_at TEXT NOT NULL
+)`,
+`CREATE INDEX IF NOT EXISTS idx_internship_tokens_cert ON internship_download_tokens(certificate_id)`,
 `CREATE TABLE IF NOT EXISTS internship_otps (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   certificate_id INTEGER NOT NULL,
@@ -402,6 +420,7 @@ const MYSQL = [
 `CREATE TABLE IF NOT EXISTS internship_certificates (
   id INT AUTO_INCREMENT PRIMARY KEY,
   certificate_number VARCHAR(80) NOT NULL UNIQUE,
+  reference_number VARCHAR(80) NOT NULL UNIQUE,
   candidate_name VARCHAR(160) NOT NULL,
   mobile VARCHAR(30) NOT NULL,
   email VARCHAR(190) NOT NULL DEFAULT '',
@@ -411,10 +430,29 @@ const MYSQL = [
   issued_on VARCHAR(40) DEFAULT '',
   status VARCHAR(40) NOT NULL DEFAULT 'Active',
   notes TEXT,
+  certificate_file_key VARCHAR(500) DEFAULT '',
+  certificate_file_name VARCHAR(255) DEFAULT '',
+  certificate_file_mime VARCHAR(120) DEFAULT '',
+  certificate_file_size INT NOT NULL DEFAULT 0,
+  offer_letter_file_key VARCHAR(500) DEFAULT '',
+  offer_letter_file_name VARCHAR(255) DEFAULT '',
+  offer_letter_file_mime VARCHAR(120) DEFAULT '',
+  offer_letter_file_size INT NOT NULL DEFAULT 0,
   created_by INT,
   created_at VARCHAR(40) NOT NULL,
   updated_at VARCHAR(40) NOT NULL,
-  INDEX idx_internship_cert_number (certificate_number)
+  INDEX idx_internship_cert_number (certificate_number),
+  UNIQUE KEY uq_internship_reference (reference_number)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+`CREATE TABLE IF NOT EXISTS internship_download_tokens (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  certificate_id INT NOT NULL,
+  kind VARCHAR(30) NOT NULL,
+  token_hash VARCHAR(128) NOT NULL UNIQUE,
+  expires_at VARCHAR(40) NOT NULL,
+  created_at VARCHAR(40) NOT NULL,
+  INDEX idx_internship_tokens_cert (certificate_id),
+  INDEX idx_internship_tokens_expires (expires_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
 `CREATE TABLE IF NOT EXISTS internship_otps (
   id INT AUTO_INCREMENT PRIMARY KEY,

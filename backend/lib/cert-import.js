@@ -4,6 +4,7 @@ const path = require('path');
 const config = require('./config');
 const db = require('./db');
 const { nowIso, clean, isEmail } = require('./utils');
+const internship = require('./internship');
 
 function parseCsv(text) {
   const rows = [];
@@ -55,6 +56,7 @@ function normalizeRow(row) {
     return '';
   };
   const number = get('certificate_number', 'certificatenumber', 'certificate no', 'cert no', 'certificate_id').toUpperCase().replace(/\s+/g, '-');
+  const referenceNumber = get('reference_number', 'referencenumber', 'reference no', 'reference_no', 'ref_no', 'reference').toUpperCase().replace(/\s+/g, '');
   const candidate = get('candidate_name', 'candidatename', 'candidate', 'name', 'student_name', 'intern_name');
   const mobileRaw = get('mobile', 'mobile_number', 'mobilenumber', 'phone', 'phone_number', 'contact');
   let mobile = mobileRaw.replace(/[^0-9]/g, '');
@@ -68,7 +70,7 @@ function normalizeRow(row) {
   const issued = get('issued_on', 'issuedon', 'issue_date', 'issued_date');
   const status = get('status') || 'Active';
   const notes = get('notes', 'remarks', 'note');
-  return { number, candidate, mobile, email, program, start, end, issued, status, notes };
+  return { number, referenceNumber, candidate, mobile, email, program, start, end, issued, status, notes };
 }
 
 async function importRows(rows, createdBy) {
@@ -81,13 +83,21 @@ async function importRows(rows, createdBy) {
     if (!/^[A-Z0-9][A-Z0-9-]{3,79}$/.test(r.number)) { skipped++; errors.push(`Row ${i + 2}: invalid certificate number "${r.number}".`); continue; }
     if (!/^\+91[0-9]{10}$/.test(r.mobile)) { skipped++; errors.push(`Row ${i + 2}: invalid mobile number.`); continue; }
     if (r.email && !isEmail(r.email)) { skipped++; errors.push(`Row ${i + 2}: invalid email address "${r.email}".`); continue; }
-    const existing = await db.get('SELECT id, email FROM internship_certificates WHERE upper(certificate_number) = ?', [r.number]);
+    if (r.referenceNumber && !/^[A-Z0-9][A-Z0-9-]{3,79}$/.test(r.referenceNumber)) { skipped++; errors.push(`Row ${i + 2}: invalid reference number "${r.referenceNumber}".`); continue; }
+    const existing = await db.get('SELECT id, email, reference_number FROM internship_certificates WHERE upper(certificate_number) = ?', [r.number]);
     if (existing) {
       const email = r.email || existing.email || '';
-      await db.run('UPDATE internship_certificates SET candidate_name = ?, mobile = ?, email = ?, program = ?, start_date = ?, end_date = ?, issued_on = ?, status = ?, notes = ?, updated_at = ? WHERE id = ?', [r.candidate, r.mobile, email, r.program, r.start, r.end, r.issued, r.status, r.notes, now, existing.id]);
+      let ref = existing.reference_number || '';
+      if (!ref) ref = r.referenceNumber || await internship.nextReferenceNumber();
+      await db.run('UPDATE internship_certificates SET reference_number = ?, candidate_name = ?, mobile = ?, email = ?, program = ?, start_date = ?, end_date = ?, issued_on = ?, status = ?, notes = ?, updated_at = ? WHERE id = ?', [ref, r.candidate, r.mobile, email, r.program, r.start, r.end, r.issued, r.status, r.notes, now, existing.id]);
       updated++;
     } else {
-      await db.run('INSERT INTO internship_certificates (certificate_number, candidate_name, mobile, email, program, start_date, end_date, issued_on, status, notes, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', [r.number, r.candidate, r.mobile, r.email || '', r.program, r.start, r.end, r.issued || now.slice(0, 10), r.status, r.notes, createdBy || null, now, now]);
+      let ref = r.referenceNumber || await internship.nextReferenceNumber();
+      if (await internship.referenceExists(ref)) {
+        if (r.referenceNumber) { skipped++; errors.push(`Row ${i + 2}: reference number "${r.referenceNumber}" already exists.`); continue; }
+        ref = await internship.nextReferenceNumber();
+      }
+      await db.run('INSERT INTO internship_certificates (certificate_number, reference_number, candidate_name, mobile, email, program, start_date, end_date, issued_on, status, notes, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', [r.number, ref, r.candidate, r.mobile, r.email || '', r.program, r.start, r.end, r.issued || now.slice(0, 10), r.status, r.notes, createdBy || null, now, now]);
       inserted++;
     }
   }

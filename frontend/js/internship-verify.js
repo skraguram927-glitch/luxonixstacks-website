@@ -12,11 +12,12 @@
     const box = $('internshipResult');
     if (box) { box.className = 'verify-result'; box.innerHTML = ''; }
   }
-  function renderDetails(cert) {
+  function renderDetails(cert, data) {
     const box = $('internshipResult');
     if (!box) return;
     const rows = [
       ['Candidate name', cert.candidate_name],
+      ['Reference number', cert.reference_number],
       ['Certificate number', cert.certificate_number],
       ['Internship / programme', cert.program],
       ['Start date', cert.start_date || '—'],
@@ -31,6 +32,16 @@
     html += '<div class="vr-title">' + esc(cert.candidate_name) + '</div><div class="vr-meta">';
     rows.forEach(r => { html += '<div><b>' + esc(r[0]) + ':</b> ' + esc(r[1]) + '</div>'; });
     html += '</div>';
+    const links = (data && data.download_links) || {};
+    if (links.certificate || links.offer_letter) {
+      html += '<div class="vr-downloads" style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px">';
+      if (links.certificate) html += '<a class="btn btn-primary btn-sm" href="' + esc(links.certificate) + '" download>Download certificate</a>';
+      if (links.offer_letter) html += '<a class="btn btn-outline-dark btn-sm" href="' + esc(links.offer_letter) + '" download>Download offer letter</a>';
+      html += '</div>';
+    }
+    if (data && data.email_message) {
+      html += '<div class="vr-email-note" style="margin-top:10px;font-size:12.5px;color:#4b5d76">' + esc(data.email_message) + '</div>';
+    }
     box.innerHTML = html;
   }
   async function post(path, payload) {
@@ -51,18 +62,28 @@
     const otpInput = $('internshipOtp');
     const verifyBtn = $('internshipVerifyBtn');
     const resendBtn = $('internshipResendBtn');
-    let lastNumber = '';
+    let lastCertificateNumber = '';
+    let lastIdentifier = '';
+
+    function identifierPayload(value) {
+      const v = String(value || '').trim();
+      if (v.includes('@')) return { email: v.toLowerCase() };
+      if (/^LSISR/i.test(v)) return { reference_number: v.toUpperCase() };
+      return { certificate_number: v.toUpperCase() };
+    }
 
     async function requestOtp() {
-      const number = String(numberInput.value || '').trim().toUpperCase();
-      if (!number) { showError('Please enter the internship certificate number.'); return; }
+      const raw = String(numberInput.value || '').trim();
+      if (!raw) { showError('Please enter the certificate number, reference number, or registered email address.'); return; }
       clearError();
       requestBtn.disabled = true; const old = requestBtn.textContent; requestBtn.textContent = 'Sending OTP…';
       try {
-        const data = await post('/api/internship-certificates/request-otp', { certificate_number: number });
-        lastNumber = number;
+        const data = await post('/api/internship-certificates/request-otp', identifierPayload(raw));
+        lastIdentifier = raw;
+        lastCertificateNumber = data.certificate_number || (/^LSISR/i.test(raw) || raw.includes('@') ? '' : raw.toUpperCase());
         otpBox.hidden = false;
-        masked.textContent = 'OTP sent to registered email ' + (data.masked_email || '******') + '. Enter the 6-digit OTP to continue.';
+        const refText = data.reference_number ? ' for ' + data.reference_number : '';
+        masked.textContent = 'OTP sent to registered email ' + (data.masked_email || '******') + refText + '. Enter the 6-digit OTP to continue.';
         if (data.demo && data.demo_otp) {
           demoNote.textContent = 'Demo OTP (email delivery not configured): ' + data.demo_otp;
         } else {
@@ -83,8 +104,10 @@
       if (!/^[0-9]{6}$/.test(otp)) { showError('Please enter the 6-digit OTP.'); return; }
       verifyBtn.disabled = true; const old = verifyBtn.textContent; verifyBtn.textContent = 'Verifying…';
       try {
-        const data = await post('/api/internship-certificates/verify-otp', { certificate_number: lastNumber || String(numberInput.value || '').trim().toUpperCase(), otp });
-        renderDetails(data.certificate || {});
+        const fallback = lastCertificateNumber || String(numberInput.value || '').trim();
+        const payload = Object.assign(identifierPayload(fallback || lastIdentifier), { otp });
+        const data = await post('/api/internship-certificates/verify-otp', payload);
+        renderDetails(data.certificate || {}, data);
       } catch (err) {
         showError(err.message || 'OTP verification failed. Please try again.');
       } finally { verifyBtn.disabled = false; verifyBtn.textContent = old; }

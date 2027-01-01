@@ -142,14 +142,14 @@
     <div class="container">
       <div class="section-head reveal">
         <div><div class="eyebrow">Internship certificate verification</div><h2>Verify an internship certificate <span class="gradient-text">with email OTP.</span></h2></div>
-        <p>Enter the certificate number, then verify the one-time password sent to the candidate's registered email address to view the internship details.</p>
+        <p>Enter the certificate number, reference number, or registered email address, then verify the one-time password sent to the candidate's registered email address to view and download the internship certificate and offer letter.</p>
       </div>
       <div class="verify-page-card reveal">
         <div class="eyebrow">Secure verification</div>
-        <h2 style="font-size:clamp(26px,3.2vw,36px);color:var(--ink);margin-bottom:10px">Enter the internship certificate number</h2>
-        <p style="font-size:14.5px;line-height:1.7;margin-bottom:22px">The certificate number is printed on the internship certificate and usually begins with <strong>LXS-INT-</strong>.</p>
+        <h2 style="font-size:clamp(26px,3.2vw,36px);color:var(--ink);margin-bottom:10px">Enter certificate number, reference number, or registered email</h2>
+        <p style="font-size:14.5px;line-height:1.7;margin-bottom:22px">Use the certificate number (usually begins with <strong>LXS-INT-</strong>), the reference number (begins with <strong>LSISR</strong>), or the candidate's registered email address. The OTP is sent only to the registered email.</p>
         <form class="verify-form" id="internshipForm" novalidate>
-          <input type="text" id="internshipNumber" name="certificate_number" placeholder="e.g. LXS-INT-2026-0001" autocomplete="off" spellcheck="false" aria-label="Internship certificate number" required>
+          <input type="text" id="internshipNumber" name="identifier" placeholder="Certificate no., reference no. (LSISR2026001) or registered email" autocomplete="off" spellcheck="false" aria-label="Certificate number, reference number, or registered email" required>
           <button class="btn btn-primary" type="submit" id="internshipRequestBtn">Send OTP</button>
         </form>
         <div id="internshipOtpBox" hidden style="margin-top:18px">

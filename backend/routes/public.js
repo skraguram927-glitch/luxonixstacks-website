@@ -6,6 +6,7 @@ const storage = require('../lib/storage');
 const mailer = require('../lib/mailer');
 const sms = require('../lib/sms');
 const auth = require('../lib/auth');
+const internship = require('../lib/internship');
 const { getContent } = require('../lib/content');
 const { readJson, readMultipart, sendJson, httpError } = require('../lib/http');
 const { clean, isEmail, reference, nowIso, uid, sha256, parseCookies, formatBytes } = require('../lib/utils');
@@ -146,14 +147,16 @@ async function handlePublic(req, res, url) {
     const limit = auth.rateLimit(`intotp:req:${auth.clientIp(req)}`, 10, 10 * 60 * 1000);
     if (!limit.allowed) throw httpError(429, 'Too many OTP requests. Please wait a few minutes and try again.');
     const body = await readJson(req, 16 * 1024);
-    const number = clean(body.certificate_number || body.certificateNumber || body.code || '', 80).toUpperCase();
-    if (!number) throw httpError(400, 'Please enter the internship certificate number.');
-    const cert = await db.get('SELECT * FROM internship_certificates WHERE upper(certificate_number) = ? LIMIT 1', [number]);
-    if (!cert) throw httpError(404, 'No internship certificate matches that number. Check the number printed on the certificate.');
+    const resolved = await internship.resolveCertificateByIdentifier(body);
+    if (resolved.error === 'missing') throw httpError(400, 'Please enter the internship certificate number, reference number, or registered email address.');
+    const cert = resolved.cert;
+    if (!cert) throw httpError(404, 'No internship certificate matches that certificate number, reference number or registered email. Check the details and try again.');
     if (String(cert.status || '').toLowerCase() !== 'active') throw httpError(403, `This certificate is not active (status: ${cert.status}). Please contact Luxonixstacks LLP.`);
     const email = clean(cert.email || '', 190).toLowerCase();
     if (!isEmail(email)) throw httpError(409, 'No email address is registered for this certificate. Please contact Luxonixstacks LLP.');
     const mobile = sms.normalizeMobile(cert.mobile) || String(cert.mobile || '');
+    const number = cert.certificate_number;
+    const refNumber = cert.reference_number || '';
     // Invalidate previous OTPs for this certificate and create a fresh one.
     await db.run('UPDATE internship_otps SET consumed = 1 WHERE certificate_id = ? AND consumed = 0', [cert.id]);
     const otp = String(crypto.randomInt(0, 1000000)).padStart(6, '0');
@@ -163,19 +166,20 @@ async function handlePublic(req, res, url) {
     const expiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString();
     await db.run('INSERT INTO internship_otps (certificate_id, mobile, email, otp_hash, expires_at, attempts, consumed, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', [cert.id, mobile, email, otpHash, expiresAt, 0, 0, now]);
     const maskedEmail = mailer.maskEmail(email);
+    const baseResponse = { certificate_number: number, reference_number: refNumber, masked_email: maskedEmail, expires_in_seconds: 600 };
     const mailConfigured = Boolean(config.resend.apiKey || config.smtp.pass);
     if (!mailConfigured) {
-      console.log(`[mail][demo] OTP for ${number} (${maskedEmail}): ${otp}`);
-      return sendJson(res, 200, { ok: true, sent: false, demo: true, provider: 'demo', masked_email: maskedEmail, demo_otp: otp, expires_in_seconds: 600, message: 'Demo mode: email delivery is not configured, so the OTP is shown here for preview.' });
+      console.log(`[mail][demo] OTP for ${refNumber || number} / ${number} (${maskedEmail}): ${otp}`);
+      return sendJson(res, 200, Object.assign({ ok: true, sent: false, demo: true, provider: 'demo', demo_otp: otp, message: 'Demo mode: email delivery is not configured, so the OTP is shown here for preview.' }, baseResponse));
     }
     let result;
     try {
       result = await mailer.sendMail({
         to: email,
-        subject: `Luxonixstacks internship certificate verification OTP — ${number}`,
-        text: `Hello ${cert.candidate_name || 'Intern'},\n\nYour one-time password (OTP) to verify internship certificate ${number} is:\n\n${otp}\n\nThis OTP is valid for 10 minutes and can be used only once.\n\nDo not share this OTP with anyone. Luxonixstacks LLP will never ask you for this code.\n\nIf you did not request this OTP, you can ignore this email.\n\nRegards,\nLuxonixstacks LLP`,
+        subject: `Luxonixstacks internship certificate verification OTP — ${refNumber || number} / ${number}`,
+        text: `Hello ${cert.candidate_name || 'Intern'},\n\nYour one-time password (OTP) to verify internship certificate ${number} (Reference No: ${refNumber || '-'}) is:\n\n${otp}\n\nCertificate number: ${number}\nReference number: ${refNumber || '-'}\n\nThis OTP is valid for 10 minutes and can be used only once.\n\nDo not share this OTP with anyone. Luxonixstacks LLP will never ask you for this code.\n\nIf you did not request this OTP, you can ignore this email.\n\nRegards,\nLuxonixstacks LLP`,
         relatedType: 'internship_otp',
-        relatedId: number
+        relatedId: refNumber || number
       });
     } catch (err) {
       console.error('[mail] OTP delivery failed:', err.message);
@@ -183,7 +187,7 @@ async function handlePublic(req, res, url) {
     }
     if (result && result.status === 'sent') {
       const provider = result.provider || (config.resend.apiKey ? 'resend' : 'smtp');
-      return sendJson(res, 200, { ok: true, sent: true, demo: false, provider, masked_email: maskedEmail, expires_in_seconds: 600, message: 'OTP sent to the registered email address.' });
+      return sendJson(res, 200, Object.assign({ ok: true, sent: true, demo: false, provider, message: 'OTP sent to the registered email address.' }, baseResponse));
     }
     console.error('[mail] OTP delivery failed:', result && result.error ? result.error : 'unknown error');
     throw httpError(502, 'Could not send the OTP email. Please try again in a few minutes.');
@@ -193,12 +197,12 @@ async function handlePublic(req, res, url) {
     const limit = auth.rateLimit(`intotp:verify:${auth.clientIp(req)}`, 20, 10 * 60 * 1000);
     if (!limit.allowed) throw httpError(429, 'Too many verification attempts. Please wait a few minutes and try again.');
     const body = await readJson(req, 16 * 1024);
-    const number = clean(body.certificate_number || body.certificateNumber || body.code || '', 80).toUpperCase();
+    const resolved = await internship.resolveCertificateByIdentifier(body);
+    if (resolved.error === 'missing') throw httpError(400, 'Please enter the internship certificate number.');
+    const cert = resolved.cert;
     const otp = clean(body.otp || '', 10);
-    if (!number) throw httpError(400, 'Please enter the internship certificate number.');
-    if (!/^[0-9]{6}$/.test(otp)) throw httpError(400, 'Please enter the 6-digit OTP sent to the registered email address.');
-    const cert = await db.get('SELECT * FROM internship_certificates WHERE upper(certificate_number) = ? LIMIT 1', [number]);
     if (!cert) throw httpError(404, 'No internship certificate matches that number.');
+    if (!/^[0-9]{6}$/.test(otp)) throw httpError(400, 'Please enter the 6-digit OTP sent to the registered email address.');
     if (String(cert.status || '').toLowerCase() !== 'active') throw httpError(403, `This certificate is not active (status: ${cert.status}). Please contact Luxonixstacks LLP.`);
     const record = await db.get('SELECT * FROM internship_otps WHERE certificate_id = ? AND consumed = 0 ORDER BY id DESC LIMIT 1', [cert.id]);
     if (!record) throw httpError(400, 'Please request an OTP first.');
@@ -212,11 +216,54 @@ async function handlePublic(req, res, url) {
       throw httpError(401, 'The OTP is incorrect. Please check and try again.');
     }
     await db.run('UPDATE internship_otps SET consumed = 1 WHERE id = ?', [record.id]);
+
+    const tokenSet = await internship.createDownloadTokens(cert.id);
+    const certDoc = await internship.certificateDocument(cert);
+    const offerDoc = await internship.offerLetterDocument(cert);
+    const refNumber = cert.reference_number || '';
+    const number = cert.certificate_number;
+    let emailed = false;
+    let emailStatus = 'failed';
+    let emailMessage = '';
+    try {
+      const mailResult = await mailer.sendMail({
+        to: cert.email,
+        subject: `Luxonixstacks internship certificate and offer letter — ${refNumber || number} (${number})`,
+        text: `Hello ${cert.candidate_name || 'Intern'},\n\nYour internship certificate and offer letter are attached to this email.\n\nReference number: ${refNumber || '-'}\nCertificate number: ${number}\nInternship / programme: ${cert.program || '-'}\nStart date: ${cert.start_date || '-'}\nEnd date: ${cert.end_date || '-'}\nIssued on: ${cert.issued_on || '-'}\nStatus: ${cert.status || 'Active'}\n\nAttachments:\n- ${certDoc.fileName}\n- ${offerDoc.fileName}\n\nYou can also download both documents from the verification page during this session.\n\nRegards,\nLuxonixstacks LLP`,
+        attachments: [
+          { filename: certDoc.fileName, content: certDoc.buffer, contentType: 'application/pdf' },
+          { filename: offerDoc.fileName, content: offerDoc.buffer, contentType: 'application/pdf' }
+        ],
+        relatedType: 'internship_verification',
+        relatedId: refNumber || number
+      });
+      emailStatus = (mailResult && mailResult.status) || 'failed';
+      emailed = emailStatus === 'sent';
+      if (emailed) emailMessage = `Certificate and offer letter emailed to ${mailer.maskEmail(cert.email)}.`;
+      else if (emailStatus === 'outbox') emailMessage = 'Certificate and offer letter are ready to download. Email delivery is not configured, so a copy was saved to the outbox.';
+      else emailMessage = 'Certificate and offer letter are ready to download. The email could not be sent: ' + ((mailResult && mailResult.error) || 'email delivery failed');
+    } catch (err) {
+      console.error('[mail] Verified certificate delivery failed:', err.message);
+      emailStatus = 'failed';
+      emailMessage = 'Certificate and offer letter are ready to download. The email could not be sent: ' + String(err.message || err);
+    }
+
+    const downloadLinks = {
+      certificate: tokenSet.certificate.url,
+      offer_letter: tokenSet.offer_letter.url,
+      expires_at: tokenSet.expires_at,
+      expires_in_seconds: tokenSet.expires_in_seconds
+    };
     return sendJson(res, 200, {
       ok: true, verified: true,
-      message: 'OTP verified. Internship certificate record verified against Luxonixstacks LLP records.',
+      message: emailed ? 'OTP verified. Certificate and offer letter emailed to the registered email address.' : 'OTP verified. Certificate and offer letter are ready to download.',
+      emailed, email_status: emailStatus, email_message: emailMessage,
+      download_links: downloadLinks,
+      certificate_download_url: downloadLinks.certificate,
+      offer_letter_download_url: downloadLinks.offer_letter,
       certificate: {
         certificate_number: cert.certificate_number,
+        reference_number: refNumber,
         candidate_name: cert.candidate_name,
         program: cert.program,
         start_date: cert.start_date,
@@ -228,6 +275,30 @@ async function handlePublic(req, res, url) {
         email_masked: mailer.maskEmail(cert.email || '')
       }
     });
+  }
+
+  if (path.startsWith('/api/internship-certificates/download/') && method === 'GET') {
+    const limit = auth.rateLimit(`intdl:${auth.clientIp(req)}`, 60, 10 * 60 * 1000);
+    if (!limit.allowed) throw httpError(429, 'Too many download attempts. Please try again in a few minutes.');
+    const token = clean(path.slice('/api/internship-certificates/download/'.length), 128);
+    const found = await internship.findDownloadToken(token);
+    if (!found) throw httpError(404, 'This download link is invalid.');
+    if (found.expired) throw httpError(410, 'This download link has expired. Please verify the certificate again to receive a fresh link.');
+    const cert = await db.get('SELECT * FROM internship_certificates WHERE id = ?', [found.row.certificate_id]);
+    if (!cert) throw httpError(404, 'Certificate record not found.');
+    if (String(cert.status || '').toLowerCase() !== 'active') throw httpError(403, `This certificate is not active (status: ${cert.status}).`);
+    const doc = found.row.kind === 'offer_letter'
+      ? await internship.offerLetterDocument(cert)
+      : await internship.certificateDocument(cert);
+    const fileName = storage.safeFileName(doc.fileName);
+    res.writeHead(200, {
+      'Content-Type': 'application/pdf',
+      'Content-Length': doc.buffer.length,
+      'Content-Disposition': `attachment; filename="${fileName}"; filename*=UTF-8''${encodeURIComponent(fileName)}`,
+      'Cache-Control': 'private, no-store',
+      'X-Content-Type-Options': 'nosniff'
+    });
+    return res.end(doc.buffer);
   }
 
   if (path === '/api/documents/public' && method === 'GET') {

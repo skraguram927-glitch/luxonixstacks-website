@@ -6,6 +6,7 @@ const storage = require('../lib/storage');
 const mailer = require('../lib/mailer');
 const sms = require('../lib/sms');
 const certImport = require('../lib/cert-import');
+const internship = require('../lib/internship');
 const auth = require('../lib/auth');
 const { getContent, setContentKey, merge } = require('../lib/content');
 const { DEFAULT_CONTENT } = require('../lib/defaults');
@@ -53,6 +54,18 @@ function detectImage(file) {
   return { ext, mime: ext === 'jpg' ? 'image/jpeg' : `image/${ext}` };
 }
 const DOC_EXTENSIONS = ['.pdf', '.doc', '.docx', '.xls', '.xlsx', '.ppt', '.pptx', '.txt', '.csv', '.zip', '.png', '.jpg', '.jpeg', '.webp'];
+function parsePdfUpload(file, label) {
+  if (!file || !file.buffer || !file.buffer.length) return null;
+  if (file.buffer.length > 15 * 1024 * 1024) throw httpError(413, `${label} must be 15 MB or smaller.`);
+  const ext = (String(file.filename || '').match(/\.[a-zA-Z0-9]+$/) || [''])[0].toLowerCase();
+  if (ext !== '.pdf' || !file.buffer.slice(0, 1024).toString('latin1').includes('%PDF-')) throw httpError(400, `${label} must be a PDF file.`);
+  return {
+    filename: storage.safeFileName(file.filename || 'document.pdf'),
+    mime: 'application/pdf',
+    size: file.buffer.length,
+    buffer: file.buffer
+  };
+}
 
 function sanitizeContentValue(value, schema) {
   if (Array.isArray(schema)) {
@@ -281,32 +294,68 @@ async function handleAdmin(req, res, url) {
   if (section === 'internship-certificates' && !id) {
     if (method === 'GET') return sendJson(res, 200, { ok: true, certificates: await db.all('SELECT * FROM internship_certificates ORDER BY id DESC') });
     if (method === 'POST') {
-      const body = await readJson(req);
-      const candidate = clean(body.candidate_name, 160);
+      let fields = {};
+      let files = [];
+      if (/^multipart\/form-data/i.test(req.headers['content-type'] || '')) {
+        const parsed = await readMultipart(req, 32 * 1024 * 1024);
+        fields = parsed.fields;
+        files = parsed.files;
+      } else fields = await readJson(req);
+      const candidate = clean(fields.candidate_name, 160);
       if (candidate.length < 2) throw httpError(400, 'Candidate name is required.');
-      const mobile = sms.normalizeMobile(body.mobile);
+      const mobile = sms.normalizeMobile(fields.mobile);
       if (!mobile) throw httpError(400, 'Enter a valid 10-digit Indian mobile number.');
-      const email = clean(body.email, 190).toLowerCase();
+      const email = clean(fields.email, 190).toLowerCase();
       if (!isEmail(email)) throw httpError(400, 'Enter a valid registered email address.');
-      const program = clean(body.program, 220);
+      const program = clean(fields.program, 220);
       if (program.length < 3) throw httpError(400, 'Internship / programme name is required.');
-      let number = clean(body.certificate_number, 80).toUpperCase().replace(/\s+/g, '-');
+      let number = clean(fields.certificate_number, 80).toUpperCase().replace(/\s+/g, '-');
       if (!number) {
         const year = new Date().getFullYear();
-        const row = await db.get('SELECT COUNT(*) AS c FROM internship_certificates');
-        number = `LXS-INT-${year}-${String(Number(row.c) + 1).padStart(4, '0')}`;
+        let seq = Number((await db.get('SELECT COUNT(*) AS c FROM internship_certificates')).c) + 1;
+        number = `LXS-INT-${year}-${String(seq).padStart(4, '0')}`;
+        while (await db.get('SELECT id FROM internship_certificates WHERE upper(certificate_number) = ?', [number])) {
+          seq += 1;
+          number = `LXS-INT-${year}-${String(seq).padStart(4, '0')}`;
+        }
       }
       if (!/^[A-Z0-9][A-Z0-9-]{3,79}$/.test(number)) throw httpError(400, 'Certificate number must use 4–80 letters, numbers or hyphens.');
       const dup = await db.get('SELECT id FROM internship_certificates WHERE upper(certificate_number) = ?', [number]);
       if (dup) throw httpError(409, 'That certificate number already exists.');
-      const status = clean(body.status, 40) || 'Active';
+      let refNumber = internship.normalizeReference(fields.reference_number || fields.referenceNumber || '');
+      if (!refNumber) refNumber = await internship.nextReferenceNumber();
+      if (!/^[A-Z0-9][A-Z0-9-]{3,79}$/.test(refNumber)) throw httpError(400, 'Reference number must use 4–80 letters, numbers or hyphens.');
+      if (await internship.referenceExists(refNumber)) throw httpError(409, 'That reference number already exists.');
+      const certFile = parsePdfUpload(files.find(f => f.field === 'certificate_file'), 'Certificate PDF');
+      const offerFile = parsePdfUpload(files.find(f => f.field === 'offer_letter_file'), 'Offer letter PDF');
+      const status = clean(fields.status, 40) || 'Active';
       const now = nowIso();
-      const r = await db.run(
-        'INSERT INTO internship_certificates (certificate_number, candidate_name, mobile, email, program, start_date, end_date, issued_on, status, notes, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-        [number, candidate, mobile, email, program, isoOrEmpty(body.start_date), isoOrEmpty(body.end_date), isoOrEmpty(body.issued_on) || now.slice(0, 10), status, clean(body.notes, 2000), user.id, now, now]
-      );
-      await auth.logAudit(user, 'internship_certificate_create', 'internship_certificate', r.lastInsertRowid, { number, candidate }, req);
-      return sendJson(res, 201, { ok: true, certificate: await db.get('SELECT * FROM internship_certificates WHERE id = ?', [r.lastInsertRowid]) });
+      const storedKeys = [];
+      let certKey = '', certName = '', certMime = '', certSize = 0;
+      let offerKey = '', offerName = '', offerMime = '', offerSize = 0;
+      try {
+        if (certFile) {
+          certKey = `internship-certificates/${refNumber}/certificate-${Date.now()}.pdf`;
+          await storage.put(certKey, certFile.buffer, certFile.mime);
+          storedKeys.push(certKey);
+          certName = certFile.filename; certMime = certFile.mime; certSize = certFile.size;
+        }
+        if (offerFile) {
+          offerKey = `internship-certificates/${refNumber}/offer-letter-${Date.now()}.pdf`;
+          await storage.put(offerKey, offerFile.buffer, offerFile.mime);
+          storedKeys.push(offerKey);
+          offerName = offerFile.filename; offerMime = offerFile.mime; offerSize = offerFile.size;
+        }
+        const r = await db.run(
+          'INSERT INTO internship_certificates (certificate_number, reference_number, candidate_name, mobile, email, program, start_date, end_date, issued_on, status, notes, certificate_file_key, certificate_file_name, certificate_file_mime, certificate_file_size, offer_letter_file_key, offer_letter_file_name, offer_letter_file_mime, offer_letter_file_size, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+          [number, refNumber, candidate, mobile, email, program, isoOrEmpty(fields.start_date), isoOrEmpty(fields.end_date), isoOrEmpty(fields.issued_on) || now.slice(0, 10), status, clean(fields.notes, 2000), certKey, certName, certMime, certSize, offerKey, offerName, offerMime, offerSize, user.id, now, now]
+        );
+        await auth.logAudit(user, 'internship_certificate_create', 'internship_certificate', r.lastInsertRowid, { number, reference_number: refNumber, candidate }, req);
+        return sendJson(res, 201, { ok: true, certificate: await db.get('SELECT * FROM internship_certificates WHERE id = ?', [r.lastInsertRowid]) });
+      } catch (err) {
+        for (const key of storedKeys) await storage.remove(key).catch(() => {});
+        throw err;
+      }
     }
   }
   if (section === 'internship-certificates' && id === 'import' && method === 'POST') {
@@ -319,42 +368,98 @@ async function handleAdmin(req, res, url) {
     return sendJson(res, 200, result);
   }
   if (section === 'internship-certificates' && id === 'template' && method === 'GET') {
-    const csv = 'certificate_number,candidate_name,mobile,email,program,start_date,end_date,issued_on,status,notes\nLXS-INT-2026-0100,Sample Candidate,9342320225,sample.candidate@example.com,Full Stack Web Development Internship,2026-06-01,2026-11-30,2026-12-05,Active,Sample row\n';
+    const csv = 'certificate_number,reference_number,candidate_name,mobile,email,program,start_date,end_date,issued_on,status,notes\nLXS-INT-2026-0100,,Sample Candidate,9342320225,sample.candidate@example.com,Full Stack Web Development Internship,2026-06-01,2026-11-30,2026-12-05,Active,Sample row\n';
     res.writeHead(200, { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="internship-certificates-template.csv"', 'Content-Length': Buffer.byteLength(csv), 'Cache-Control': 'no-store' });
     return res.end(csv);
   }
-
+  if (section === 'internship-certificates' && id && (action === 'certificate' || action === 'offer-letter') && method === 'GET') {
+    const certId = intParam(id);
+    const cert = await db.get('SELECT * FROM internship_certificates WHERE id = ?', [certId]);
+    if (!cert) throw httpError(404, 'Internship certificate not found.');
+    const doc = action === 'offer-letter' ? await internship.offerLetterDocument(cert) : await internship.certificateDocument(cert);
+    const fileName = storage.safeFileName(doc.fileName);
+    res.writeHead(200, {
+      'Content-Type': 'application/pdf',
+      'Content-Length': doc.buffer.length,
+      'Content-Disposition': `attachment; filename="${fileName}"; filename*=UTF-8''${encodeURIComponent(fileName)}`,
+      'Cache-Control': 'private, no-store',
+      'X-Content-Type-Options': 'nosniff'
+    });
+    return res.end(doc.buffer);
+  }
   if (section === 'internship-certificates' && id && !action) {
     const certId = intParam(id);
     const cert = await db.get('SELECT * FROM internship_certificates WHERE id = ?', [certId]);
     if (!cert) throw httpError(404, 'Internship certificate not found.');
     if (method === 'PUT') {
-      const body = await readJson(req);
-      const candidate = body.candidate_name !== undefined ? clean(body.candidate_name, 160) : cert.candidate_name;
+      let fields = {};
+      let files = [];
+      if (/^multipart\/form-data/i.test(req.headers['content-type'] || '')) {
+        const parsed = await readMultipart(req, 32 * 1024 * 1024);
+        fields = parsed.fields;
+        files = parsed.files;
+      } else fields = await readJson(req);
+      const candidate = fields.candidate_name !== undefined ? clean(fields.candidate_name, 160) : cert.candidate_name;
       if (candidate.length < 2) throw httpError(400, 'Candidate name is required.');
-      const mobile = body.mobile !== undefined ? sms.normalizeMobile(body.mobile) : cert.mobile;
+      const mobile = fields.mobile !== undefined ? sms.normalizeMobile(fields.mobile) : cert.mobile;
       if (!mobile) throw httpError(400, 'Enter a valid 10-digit Indian mobile number.');
-      const email = body.email !== undefined ? clean(body.email, 190).toLowerCase() : String(cert.email || '').toLowerCase();
+      const email = fields.email !== undefined ? clean(fields.email, 190).toLowerCase() : String(cert.email || '').toLowerCase();
       if (!isEmail(email)) throw httpError(400, 'Enter a valid registered email address.');
-      const program = body.program !== undefined ? clean(body.program, 220) : cert.program;
+      const program = fields.program !== undefined ? clean(fields.program, 220) : cert.program;
       if (program.length < 3) throw httpError(400, 'Internship / programme name is required.');
-      let number = body.certificate_number !== undefined ? clean(body.certificate_number, 80).toUpperCase().replace(/\s+/g, '-') : cert.certificate_number;
+      let number = fields.certificate_number !== undefined ? clean(fields.certificate_number, 80).toUpperCase().replace(/\s+/g, '-') : cert.certificate_number;
       if (!/^[A-Z0-9][A-Z0-9-]{3,79}$/.test(number)) throw httpError(400, 'Certificate number must use 4–80 letters, numbers or hyphens.');
       const dup = await db.get('SELECT id FROM internship_certificates WHERE upper(certificate_number) = ? AND id <> ?', [number, certId]);
       if (dup) throw httpError(409, 'That certificate number already exists.');
-      const status = body.status !== undefined ? clean(body.status, 40) : cert.status;
+      let refNumber = fields.reference_number !== undefined ? internship.normalizeReference(fields.reference_number) : String(cert.reference_number || '');
+      if (!refNumber) refNumber = await internship.nextReferenceNumber();
+      if (!/^[A-Z0-9][A-Z0-9-]{3,79}$/.test(refNumber)) throw httpError(400, 'Reference number must use 4–80 letters, numbers or hyphens.');
+      if (await internship.referenceExists(refNumber, certId)) throw httpError(409, 'That reference number already exists.');
+      const status = fields.status !== undefined ? clean(fields.status, 40) : cert.status;
+      const certFile = parsePdfUpload(files.find(f => f.field === 'certificate_file'), 'Certificate PDF');
+      const offerFile = parsePdfUpload(files.find(f => f.field === 'offer_letter_file'), 'Offer letter PDF');
+      const removeCert = boolInt(fields.remove_certificate_file, 0) === 1;
+      const removeOffer = boolInt(fields.remove_offer_letter_file, 0) === 1;
+      let certKey = cert.certificate_file_key || '', certName = cert.certificate_file_name || '', certMime = cert.certificate_file_mime || '', certSize = Number(cert.certificate_file_size || 0);
+      let offerKey = cert.offer_letter_file_key || '', offerName = cert.offer_letter_file_name || '', offerMime = cert.offer_letter_file_mime || '', offerSize = Number(cert.offer_letter_file_size || 0);
+      const oldCertKey = certKey, oldOfferKey = offerKey;
+      const newKeys = [];
+      if (removeCert) { certKey = ''; certName = ''; certMime = ''; certSize = 0; }
+      if (removeOffer) { offerKey = ''; offerName = ''; offerMime = ''; offerSize = 0; }
+      if (certFile) {
+        certKey = `internship-certificates/${refNumber}/certificate-${Date.now()}.pdf`;
+        await storage.put(certKey, certFile.buffer, certFile.mime);
+        newKeys.push(certKey);
+        certName = certFile.filename; certMime = certFile.mime; certSize = certFile.size;
+      }
+      if (offerFile) {
+        offerKey = `internship-certificates/${refNumber}/offer-letter-${Date.now()}.pdf`;
+        await storage.put(offerKey, offerFile.buffer, offerFile.mime);
+        newKeys.push(offerKey);
+        offerName = offerFile.filename; offerMime = offerFile.mime; offerSize = offerFile.size;
+      }
       const now = nowIso();
-      await db.run(
-        'UPDATE internship_certificates SET certificate_number = ?, candidate_name = ?, mobile = ?, email = ?, program = ?, start_date = ?, end_date = ?, issued_on = ?, status = ?, notes = ?, updated_at = ? WHERE id = ?',
-        [number, candidate, mobile, email, program, body.start_date !== undefined ? isoOrEmpty(body.start_date) : cert.start_date, body.end_date !== undefined ? isoOrEmpty(body.end_date) : cert.end_date, body.issued_on !== undefined ? isoOrEmpty(body.issued_on) : cert.issued_on, status, body.notes !== undefined ? clean(body.notes, 2000) : cert.notes, now, certId]
-      );
-      await auth.logAudit(user, 'internship_certificate_update', 'internship_certificate', certId, { number, status }, req);
+      try {
+        await db.run(
+          'UPDATE internship_certificates SET certificate_number = ?, reference_number = ?, candidate_name = ?, mobile = ?, email = ?, program = ?, start_date = ?, end_date = ?, issued_on = ?, status = ?, notes = ?, certificate_file_key = ?, certificate_file_name = ?, certificate_file_mime = ?, certificate_file_size = ?, offer_letter_file_key = ?, offer_letter_file_name = ?, offer_letter_file_mime = ?, offer_letter_file_size = ?, updated_at = ? WHERE id = ?',
+          [number, refNumber, candidate, mobile, email, program, fields.start_date !== undefined ? isoOrEmpty(fields.start_date) : cert.start_date, fields.end_date !== undefined ? isoOrEmpty(fields.end_date) : cert.end_date, fields.issued_on !== undefined ? isoOrEmpty(fields.issued_on) : cert.issued_on, status, fields.notes !== undefined ? clean(fields.notes, 2000) : cert.notes, certKey, certName, certMime, certSize, offerKey, offerName, offerMime, offerSize, now, certId]
+        );
+      } catch (err) {
+        for (const key of newKeys) await storage.remove(key).catch(() => {});
+        throw err;
+      }
+      if (oldCertKey && oldCertKey !== certKey) await storage.remove(oldCertKey).catch(() => {});
+      if (oldOfferKey && oldOfferKey !== offerKey) await storage.remove(oldOfferKey).catch(() => {});
+      await auth.logAudit(user, 'internship_certificate_update', 'internship_certificate', certId, { number, reference_number: refNumber, status, certificate_file: !!certFile || removeCert, offer_letter_file: !!offerFile || removeOffer }, req);
       return sendJson(res, 200, { ok: true, certificate: await db.get('SELECT * FROM internship_certificates WHERE id = ?', [certId]) });
     }
     if (method === 'DELETE') {
       await db.run('DELETE FROM internship_otps WHERE certificate_id = ?', [certId]);
+      await db.run('DELETE FROM internship_download_tokens WHERE certificate_id = ?', [certId]);
       await db.run('DELETE FROM internship_certificates WHERE id = ?', [certId]);
-      await auth.logAudit(user, 'internship_certificate_delete', 'internship_certificate', certId, { number: cert.certificate_number }, req);
+      if (cert.certificate_file_key) await storage.remove(cert.certificate_file_key).catch(() => {});
+      if (cert.offer_letter_file_key) await storage.remove(cert.offer_letter_file_key).catch(() => {});
+      await auth.logAudit(user, 'internship_certificate_delete', 'internship_certificate', certId, { number: cert.certificate_number, reference_number: cert.reference_number }, req);
       return sendJson(res, 200, { ok: true });
     }
   }

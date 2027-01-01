@@ -192,6 +192,7 @@ CREATE TABLE IF NOT EXISTS audit_logs (
 CREATE TABLE IF NOT EXISTS internship_certificates (
   id INT AUTO_INCREMENT PRIMARY KEY,
   certificate_number VARCHAR(80) NOT NULL UNIQUE,
+  reference_number VARCHAR(80) NOT NULL UNIQUE,
   candidate_name VARCHAR(160) NOT NULL,
   mobile VARCHAR(30) NOT NULL,
   email VARCHAR(190) NOT NULL DEFAULT '',
@@ -201,10 +202,30 @@ CREATE TABLE IF NOT EXISTS internship_certificates (
   issued_on VARCHAR(40) DEFAULT '',
   status VARCHAR(40) NOT NULL DEFAULT 'Active',
   notes TEXT,
+  certificate_file_key VARCHAR(500) DEFAULT '',
+  certificate_file_name VARCHAR(255) DEFAULT '',
+  certificate_file_mime VARCHAR(120) DEFAULT '',
+  certificate_file_size INT NOT NULL DEFAULT 0,
+  offer_letter_file_key VARCHAR(500) DEFAULT '',
+  offer_letter_file_name VARCHAR(255) DEFAULT '',
+  offer_letter_file_mime VARCHAR(120) DEFAULT '',
+  offer_letter_file_size INT NOT NULL DEFAULT 0,
   created_by INT,
   created_at VARCHAR(40) NOT NULL,
   updated_at VARCHAR(40) NOT NULL,
-  INDEX idx_internship_cert_number (certificate_number)
+  INDEX idx_internship_cert_number (certificate_number),
+  UNIQUE KEY uq_internship_reference (reference_number)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS internship_download_tokens (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  certificate_id INT NOT NULL,
+  kind VARCHAR(30) NOT NULL,
+  token_hash VARCHAR(128) NOT NULL UNIQUE,
+  expires_at VARCHAR(40) NOT NULL,
+  created_at VARCHAR(40) NOT NULL,
+  INDEX idx_internship_tokens_cert (certificate_id),
+  INDEX idx_internship_tokens_expires (expires_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS internship_otps (

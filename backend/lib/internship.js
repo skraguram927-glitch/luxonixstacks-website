@@ -1,0 +1,129 @@
+'use strict';
+const crypto = require('crypto');
+const db = require('./db');
+const storage = require('./storage');
+const { nowIso, clean, sha256 } = require('./utils');
+const { httpError } = require('./http');
+const { makeCertificatePdf, makeOfferLetterPdf } = require('./pdf');
+
+const REF_PREFIX = 'LSISR2026';
+const DOWNLOAD_TOKEN_TTL_MS = 15 * 60 * 1000;
+
+function normalizeReference(value) {
+  return clean(value, 80).toUpperCase().replace(/\s+/g, '');
+}
+
+function parseReferenceSequence(ref) {
+  const m = /^LSISR2026(\d+)$/i.exec(String(ref || '').trim());
+  return m ? Number.parseInt(m[1], 10) : 0;
+}
+
+async function nextReferenceNumber() {
+  const rows = await db.all("SELECT reference_number FROM internship_certificates WHERE upper(reference_number) LIKE 'LSISR2026%'");
+  let max = 0;
+  for (const row of rows) {
+    const n = parseReferenceSequence(row.reference_number);
+    if (Number.isFinite(n) && n > max) max = n;
+  }
+  return REF_PREFIX + String(max + 1).padStart(3, '0');
+}
+
+async function referenceExists(ref, excludeId = null) {
+  if (!ref) return false;
+  const row = excludeId
+    ? await db.get('SELECT id FROM internship_certificates WHERE upper(reference_number) = ? AND id <> ? LIMIT 1', [String(ref).toUpperCase(), excludeId])
+    : await db.get('SELECT id FROM internship_certificates WHERE upper(reference_number) = ? LIMIT 1', [String(ref).toUpperCase()]);
+  return Boolean(row);
+}
+
+async function resolveCertificateByIdentifier(input = {}) {
+  const fields = [
+    input.certificate_number, input.certificateNumber, input.code,
+    input.reference_number, input.referenceNumber, input.reference,
+    input.email, input.identifier
+  ].map(v => clean(v, 190)).filter(Boolean);
+  if (!fields.length) return { error: 'missing' };
+
+  for (const raw of fields) {
+    const isEmailValue = raw.includes('@');
+    if (isEmailValue) {
+      const email = raw.toLowerCase();
+      const matches = await db.all('SELECT * FROM internship_certificates WHERE lower(email) = ? ORDER BY id ASC', [email]);
+      if (!matches.length) continue;
+      const active = matches.filter(c => String(c.status || '').toLowerCase() === 'active');
+      if (active.length > 1) {
+        throw httpError(409, 'Multiple active internship certificates are registered with this email address. Please enter the certificate number or reference number instead.');
+      }
+      if (active.length === 1) return { cert: active[0] };
+      return { cert: matches[0] };
+    }
+    const code = raw.toUpperCase();
+    const cert = await db.get(
+      'SELECT * FROM internship_certificates WHERE upper(certificate_number) = ? OR upper(reference_number) = ? LIMIT 1',
+      [code, code]
+    );
+    if (cert) return { cert };
+  }
+  return { cert: null };
+}
+
+async function certificateDocument(cert) {
+  const fileName = storage.safeFileName(cert.certificate_file_name || `Internship-Certificate-${cert.reference_number || cert.certificate_number}.pdf`);
+  if (cert.certificate_file_key) {
+    try {
+      return { buffer: await storage.get(cert.certificate_file_key), fileName, source: 'uploaded' };
+    } catch (err) {
+      console.error('[internship] stored certificate file unavailable, using generated fallback:', err.message);
+    }
+  }
+  return { buffer: makeCertificatePdf(cert), fileName: `Internship-Certificate-${cert.reference_number || cert.certificate_number}.pdf`, source: 'generated' };
+}
+
+async function offerLetterDocument(cert) {
+  const fileName = storage.safeFileName(cert.offer_letter_file_name || `Offer-Letter-${cert.reference_number || cert.certificate_number}.pdf`);
+  if (cert.offer_letter_file_key) {
+    try {
+      return { buffer: await storage.get(cert.offer_letter_file_key), fileName, source: 'uploaded' };
+    } catch (err) {
+      console.error('[internship] stored offer letter file unavailable, using generated fallback:', err.message);
+    }
+  }
+  return { buffer: makeOfferLetterPdf(cert), fileName: `Offer-Letter-${cert.reference_number || cert.certificate_number}.pdf`, source: 'generated' };
+}
+
+async function createDownloadTokens(certificateId) {
+  const now = nowIso();
+  const expiresAt = new Date(Date.now() + DOWNLOAD_TOKEN_TTL_MS).toISOString();
+  const result = {};
+  for (const kind of ['certificate', 'offer_letter']) {
+    const token = crypto.randomBytes(32).toString('hex');
+    await db.run(
+      'INSERT INTO internship_download_tokens (certificate_id, kind, token_hash, expires_at, created_at) VALUES (?, ?, ?, ?, ?)',
+      [certificateId, kind, sha256(token), expiresAt, now]
+    );
+    result[kind] = { token, url: `/api/internship-certificates/download/${token}` };
+  }
+  await db.run('DELETE FROM internship_download_tokens WHERE expires_at <= ?', [now]).catch(() => {});
+  return { expires_at: expiresAt, expires_in_seconds: Math.floor(DOWNLOAD_TOKEN_TTL_MS / 1000), certificate: result.certificate, offer_letter: result.offer_letter };
+}
+
+async function findDownloadToken(token) {
+  const value = clean(token, 128);
+  if (!/^[a-f0-9]{32,128}$/i.test(value)) return null;
+  const row = await db.get('SELECT * FROM internship_download_tokens WHERE token_hash = ? LIMIT 1', [sha256(value)]);
+  if (!row) return null;
+  if (row.expires_at <= nowIso()) return { expired: true, row };
+  return { row };
+}
+
+module.exports = {
+  REF_PREFIX,
+  normalizeReference,
+  nextReferenceNumber,
+  referenceExists,
+  resolveCertificateByIdentifier,
+  certificateDocument,
+  offerLetterDocument,
+  createDownloadTokens,
+  findDownloadToken
+};
