@@ -870,8 +870,21 @@
     if (!data.certificates.length) { root.appendChild(h('div', { class: 'card' }, h('p', { class: 'muted', text: 'No internship certificate records yet.' }))); return; }
     const grid = h('div', { class: 'three-col' });
     data.certificates.forEach(c => {
+      const approval = c.approval_status || 'pending';
+      const eligibilityLabel = c.eligible ? 'Released' : 'Locked';
+      const eligibilityText = c.eligible
+        ? (c.eligibility_reason === 'md_approved' ? 'Released by MD approval' : 'Released 24 hours after completion')
+        : (c.available_at ? 'Locked — auto-unlocks ' + fmtDate(c.available_at) : 'Locked — pending MD approval');
+      const approvalButtons = [];
+      if (approval !== 'approved') approvalButtons.push(h('button', { class: 'btn btn-success btn-sm', type: 'button', text: 'Approve', on: { click: () => updateInternshipApproval(c, 'approve') } }));
+      if (approval !== 'rejected') approvalButtons.push(h('button', { class: 'btn btn-ghost btn-sm', type: 'button', text: 'Reject', on: { click: () => updateInternshipApproval(c, 'reject') } }));
+      if (approval !== 'pending') approvalButtons.push(h('button', { class: 'btn btn-ghost btn-sm', type: 'button', text: 'Revoke approval', on: { click: () => updateInternshipApproval(c, 'revoke') } }));
       grid.appendChild(h('div', { class: 'card job-admin-card' },
-        h('div', { style: { display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' } }, pill(c.status, String(c.status || '').toLowerCase() === 'active' ? 'success' : 'danger')),
+        h('div', { style: { display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' } },
+          pill(c.status, String(c.status || '').toLowerCase() === 'active' ? 'success' : 'danger'),
+          pill('Approval: ' + approval, approval),
+          pill(eligibilityLabel, c.eligible ? 'approved' : 'pending')
+        ),
         h('h3', { text: c.candidate_name }),
         h('p', { class: 'muted small', text: c.program || '' }),
         h('div', { class: 'detail-box mono small', text: 'Ref: ' + (c.reference_number || '—') }),
@@ -879,11 +892,16 @@
         h('p', { class: 'small', text: 'Mobile: ' + (c.mobile || '—') }),
         h('p', { class: 'small', text: 'Email: ' + (c.email || '—') }),
         h('p', { class: 'small muted', text: (c.start_date || '—') + ' to ' + (c.end_date || '—') + ' · Issued ' + (c.issued_on || '—') }),
+        h('p', { class: 'small', text: 'Eligibility: ' + eligibilityText }),
+        h('p', { class: 'small muted', text: c.available_at ? 'Auto-available after: ' + fmtDate(c.available_at) : 'No completion date recorded' }),
+        h('p', { class: 'small muted', text: 'Approved: ' + (c.approved_at ? (c.approved_by_name ? c.approved_by_name + ' · ' : '') + fmtDate(c.approved_at) : '—') }),
+        h('p', { class: 'small muted', text: 'Certificate email: ' + (c.certificate_emailed_at ? 'Emailed ' + fmtDate(c.certificate_emailed_at) : 'Not emailed yet') }),
         h('p', { class: 'small muted', text: 'Certificate PDF: ' + (c.certificate_file_key ? 'Uploaded (' + (c.certificate_file_name || 'PDF') + ')' : 'Auto-generated fallback') + ' · Offer letter PDF: ' + (c.offer_letter_file_key ? 'Uploaded (' + (c.offer_letter_file_name || 'PDF') + ')' : 'Auto-generated fallback') }),
         h('div', { style: { display: 'flex', gap: '6px', flexWrap: 'wrap', marginTop: '8px' } },
           h('a', { class: 'btn btn-ghost btn-sm', href: '/api/admin/internship-certificates/' + c.id + '/certificate', target: '_blank', rel: 'noopener', html: icon('download') + '<span>Certificate PDF</span>' }),
           h('a', { class: 'btn btn-ghost btn-sm', href: '/api/admin/internship-certificates/' + c.id + '/offer-letter', target: '_blank', rel: 'noopener', html: icon('download') + '<span>Offer letter PDF</span>' })
         ),
+        approvalButtons.length ? h('div', { style: { display: 'flex', gap: '6px', flexWrap: 'wrap', marginTop: '8px' } }, ...approvalButtons) : null,
         h('div', { class: 'ja-foot' },
           h('button', { class: 'btn btn-ghost btn-sm', type: 'button', html: icon('edit') + '<span>Edit</span>', on: { click: () => openInternshipModal(c) } }),
           h('button', { class: 'btn btn-danger btn-sm', type: 'button', html: icon('trash') + '<span>Delete</span>', on: { click: () => deleteInternship(c) } })
@@ -957,6 +975,15 @@
       } catch (err) { toast(err.message, 'error'); saveBtn.disabled = false; saveBtn.textContent = cert ? 'Save changes' : 'Add certificate'; }
     });
     openModal(cert ? 'Edit internship certificate' : 'Add internship certificate', body, { wide: true, subtitle: 'The candidate can verify with certificate number, reference number, or registered email and an email OTP.' });
+  }
+  async function updateInternshipApproval(cert, decision) {
+    const labels = { approve: 'Approve certificate release', reject: 'Reject certificate release', revoke: 'Revoke MD approval' };
+    if (!(await confirmAction(labels[decision] || 'Update approval', (decision === 'approve' ? 'Approve release of ' : decision === 'reject' ? 'Reject release of ' : 'Revoke approval for ') + '"' + cert.certificate_number + '" for ' + cert.candidate_name + '?', labels[decision] || 'Confirm'))) return;
+    try {
+      await api('/api/admin/internship-certificates/' + cert.id + '/approval', { method: 'POST', body: { decision } });
+      toast(decision === 'approve' ? 'Certificate approved and released.' : decision === 'reject' ? 'Certificate release rejected.' : 'MD approval revoked.', 'success');
+      if (state.section === 'internship-certificates') renderInternshipCertificates();
+    } catch (err) { toast(err.message, 'error'); }
   }
   async function deleteInternship(cert) {
     if (!(await confirmAction('Delete internship certificate?', 'Delete "' + cert.certificate_number + '" (' + (cert.reference_number || '') + ') for ' + cert.candidate_name + '? The candidate will no longer be able to verify it.', 'Delete certificate'))) return;

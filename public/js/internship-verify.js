@@ -18,7 +18,6 @@
     const rows = [
       ['Candidate name', cert.candidate_name],
       ['Reference number', cert.reference_number],
-      ['Certificate number', cert.certificate_number],
       ['Internship / programme', cert.program],
       ['Start date', cert.start_date || '—'],
       ['End date', cert.end_date || '—'],
@@ -27,11 +26,22 @@
       ['Issued by', cert.organisation || 'Luxonixstacks LLP'],
       ['Registered email', cert.email_masked || '']
     ];
-    box.className = 'verify-result show success';
-    let html = '<div class="vr-head">OTP verified — certificate is valid</div>';
+    const eligible = !(data && data.eligible === false);
+    box.className = 'verify-result show ' + (eligible ? 'success' : 'error');
+    let html = '<div class="vr-head">' + (eligible ? 'OTP verified — certificate is released' : 'OTP verified — certificate not yet released') + '</div>';
     html += '<div class="vr-title">' + esc(cert.candidate_name) + '</div><div class="vr-meta">';
     rows.forEach(r => { html += '<div><b>' + esc(r[0]) + ':</b> ' + esc(r[1]) + '</div>'; });
     html += '</div>';
+    if (!eligible) {
+      const status = data.approval_status ? String(data.approval_status).replace(/_/g, ' ') : 'pending';
+      html += '<div class="vr-locked" style="margin-top:12px;padding:12px;border-radius:10px;background:#fff7ed;border:1px solid #fed7aa;color:#7c2d12;font-size:13.5px;line-height:1.6">';
+      html += '<div><b>Status:</b> ' + esc(status) + '</div>';
+      if (data.available_at) html += '<div><b>Expected availability:</b> ' + esc(data.available_at) + '</div>';
+      html += '<div>' + esc(data.eligibility_message || data.message || 'This certificate is pending MD approval or 24 hours after internship completion.') + '</div>';
+      html += '</div>';
+      box.innerHTML = html;
+      return;
+    }
     const links = (data && data.download_links) || {};
     if (links.certificate || links.offer_letter) {
       html += '<div class="vr-downloads" style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px">';
@@ -39,7 +49,9 @@
       if (links.offer_letter) html += '<a class="btn btn-outline-dark btn-sm" href="' + esc(links.offer_letter) + '" download>Download offer letter</a>';
       html += '</div>';
     }
-    if (data && data.email_message) {
+    if (data && data.already_emailed) {
+      html += '<div class="vr-email-note" style="margin-top:10px;font-size:12.5px;color:#166534">Certificate already emailed' + (cert.email_masked ? ' to ' + esc(cert.email_masked) : '') + '.</div>';
+    } else if (data && data.email_message) {
       html += '<div class="vr-email-note" style="margin-top:10px;font-size:12.5px;color:#4b5d76">' + esc(data.email_message) + '</div>';
     }
     box.innerHTML = html;
@@ -74,7 +86,7 @@
 
     async function requestOtp() {
       const raw = String(numberInput.value || '').trim();
-      if (!raw) { showError('Please enter the certificate number, reference number, or registered email address.'); return; }
+      if (!raw) { showError('Please enter your reference number or registered email address.'); return; }
       clearError();
       requestBtn.disabled = true; const old = requestBtn.textContent; requestBtn.textContent = 'Sending OTP…';
       try {

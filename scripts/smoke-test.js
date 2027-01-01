@@ -48,6 +48,11 @@ async function waitForServer() {
   }
   throw new Error('Server did not start in time.');
 }
+function sqliteRun(sql, params = []) {
+  const { DatabaseSync } = require('node:sqlite');
+  const conn = new DatabaseSync(DB_FILE);
+  try { conn.prepare(sql).run(...params); } finally { conn.close(); }
+}
 function startServer() {
   child = spawn(process.execPath, ['server.js'], {
     cwd: ROOT,
@@ -244,6 +249,40 @@ function startServer() {
     check('invalid download token is rejected', r.status === 404);
     r = await req('/api/admin/internship-certificates/' + intCertId, { method: 'DELETE', cookieJar: admin });
     r = await req('/api/admin/internship-certificates/' + intCertId2, { method: 'DELETE', cookieJar: admin });
+
+    console.log('\nCertificate release gating & one-time email');
+    const gatedForm = new FormData();
+    gatedForm.append('reference_number', 'LSISR2026900'); gatedForm.append('certificate_number', 'TEST-INT-9002'); gatedForm.append('candidate_name', 'Gated Tester'); gatedForm.append('mobile', '9000000012'); gatedForm.append('email', 'gated.tester@example.com'); gatedForm.append('program', 'Release Gating Internship'); gatedForm.append('start_date', '2026-06-01'); gatedForm.append('end_date', '2099-12-31'); gatedForm.append('issued_on', '2026-12-05'); gatedForm.append('status', 'Active');
+    r = await req('/api/admin/internship-certificates', { method: 'POST', body: gatedForm, cookieJar: admin });
+    check('new certificate starts pending approval and locked before completion window', r.status === 201 && r.data.certificate.approval_status === 'pending' && r.data.certificate.eligible === false && r.data.certificate.available_at);
+    const gatedId = r.data.certificate.id;
+    const gatedRef = r.data.certificate.reference_number;
+    r = await req('/api/internship-certificates/request-otp', { method: 'POST', body: { reference_number: gatedRef } });
+    check('OTP can still be requested while certificate is not yet eligible', r.status === 200 && r.data.ok && r.data.eligible === false && r.data.approval_status === 'pending' && r.data.demo_otp);
+    r = await req('/api/internship-certificates/verify-otp', { method: 'POST', body: { reference_number: gatedRef, otp: r.data.demo_otp } });
+    check('verify-otp returns locked status with no download links or email when not eligible', r.status === 200 && r.data.verified === true && r.data.eligible === false && r.data.approval_status === 'pending' && !r.data.download_links && r.data.emailed === false && r.data.email_status === 'not_sent' && Boolean(r.data.available_at));
+    r = await req('/api/admin/mails', { cookieJar: admin });
+    check('locked certificate verification does not send the certificate email', !r.data.mails.some(m => m.related_type === 'internship_verification' && m.related_id === gatedRef));
+    r = await req('/api/admin/internship-certificates/' + gatedId + '/approval', { method: 'POST', body: { decision: 'approve' }, cookieJar: admin });
+    check('MD approval immediately unlocks the certificate', r.status === 200 && r.data.certificate.approval_status === 'approved' && r.data.certificate.eligible === true && r.data.certificate.approved_at && r.data.certificate.approved_by_name === 'Raguram SK');
+    r = await req('/api/internship-certificates/request-otp', { method: 'POST', body: { reference_number: gatedRef } });
+    r = await req('/api/internship-certificates/verify-otp', { method: 'POST', body: { reference_number: gatedRef, otp: r.data.demo_otp } });
+    check('MD-approved certificate returns download links and emails on verification', r.status === 200 && r.data.eligible === true && r.data.approval_status === 'approved' && r.data.download_links.certificate && r.data.download_links.offer_letter && r.data.email_status === 'outbox' && r.data.emailed === false);
+    r = await req('/api/admin/internship-certificates', { cookieJar: admin });
+    const gatedAfterVerify = r.data.certificates.find(c => c.id === gatedId);
+    check('failed/outbox email does not set certificate_emailed_at so it can be retried', gatedAfterVerify && !gatedAfterVerify.certificate_emailed_at);
+    r = await req('/api/admin/mails', { cookieJar: admin });
+    const gatedMails = r.data.mails.filter(m => m.related_type === 'internship_verification' && m.related_id === gatedRef);
+    check('certificate email is logged with LSISR reference in subject/body', gatedMails.length === 1 && gatedMails[0].subject.includes(gatedRef) && gatedMails[0].body.includes(gatedRef));
+    sqliteRun('UPDATE internship_certificates SET certificate_emailed_at = ? WHERE id = ?', ['2027-01-01T00:00:00.000Z', gatedId]);
+    r = await req('/api/internship-certificates/request-otp', { method: 'POST', body: { reference_number: gatedRef } });
+    r = await req('/api/internship-certificates/verify-otp', { method: 'POST', body: { reference_number: gatedRef, otp: r.data.demo_otp } });
+    check('already-emailed certificate still provides downloads but is not emailed again', r.status === 200 && r.data.eligible === true && r.data.already_emailed === true && r.data.email_status === 'already_sent' && /already emailed/i.test(r.data.email_message || '') && Boolean(r.data.download_links && r.data.download_links.certificate));
+    r = await req('/api/admin/mails', { cookieJar: admin });
+    check('one-time email flag prevents a second certificate email on later verifications', r.data.mails.filter(m => m.related_type === 'internship_verification' && m.related_id === gatedRef).length === 1);
+    r = await req('/api/admin/internship-certificates/' + gatedId + '/approval', { method: 'POST', body: { decision: 'revoke' }, cookieJar: admin });
+    check('MD can revoke approval and lock an uncompleted certificate again', r.status === 200 && r.data.certificate.approval_status === 'pending' && r.data.certificate.eligible === false);
+    await req('/api/admin/internship-certificates/' + gatedId, { method: 'DELETE', cookieJar: admin });
 
     console.log('\nCertificates, jobs, team, content');
     r = await req('/api/admin/certificates', { method: 'POST', body: { verification_code: 'TEST-CERT-2026', title: 'Test Certification', authority: 'Test Authority', standard: 'TEST', status: 'Active', sort_order: 9 }, cookieJar: admin });

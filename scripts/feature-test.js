@@ -19,6 +19,7 @@ process.env.SITE_URL = 'http://localhost:3000';
 const db = require('../backend/lib/db');
 const templates = require('../backend/lib/templates');
 const decisions = require('../backend/lib/decisions');
+const internship = require('../backend/lib/internship');
 
 let passed = 0, failed = 0;
 const failures = [];
@@ -102,6 +103,38 @@ function check(name, cond, extra) {
     const appSend = await decisions.sendDecisionEmail({ kind: 'application', record: app, decision: 'rejected', customMessage: '', userName: 'Raguram SK' });
     const appMailRow = await db.get("SELECT * FROM mails WHERE related_type = 'application_decision' AND related_id = ? ORDER BY id DESC LIMIT 1", [app.reference]);
     check('application decision email is logged with rejected status and role context', appSend.status === 'outbox' && Boolean(appMailRow) && appMailRow.to_email === 'arun@example.com' && /Application update/.test(appMailRow.subject) && appMailRow.body.includes('Full Stack Intern'));
+
+    console.log('\nCertificate release eligibility & one-time email flag');
+    const baseCert = { approval_status: 'pending', end_date: '2026-11-30', certificate_emailed_at: '' };
+    const before24 = internship.certificateEligibility(baseCert, new Date('2026-12-01T12:00:00.000Z'));
+    const atBoundary = internship.certificateEligibility(baseCert, new Date('2026-12-01T23:59:59.998Z'));
+    const after24 = internship.certificateEligibility(baseCert, new Date('2026-12-02T00:00:00.000Z'));
+    check('pending certificate is locked before 24 hours after internship completion', before24.eligible === false && before24.available_at === '2026-12-01T23:59:59.999Z' && before24.approval_status === 'pending');
+    check('pending certificate is still locked at the 24-hour boundary instant', atBoundary.eligible === false);
+    check('pending certificate unlocks automatically 24 hours after internship completion', after24.eligible === true && after24.eligibility_reason === 'auto_released');
+    const noEnd = internship.certificateEligibility({ approval_status: 'pending', end_date: '' }, new Date('2026-12-02T00:00:00.000Z'));
+    check('certificate with no end_date stays locked unless MD approved', noEnd.eligible === false && noEnd.available_at === null);
+    const mdApproved = internship.certificateEligibility({ approval_status: 'approved', approved_at: '2026-11-01T00:00:00.000Z', end_date: '2026-11-30' }, new Date('2026-11-02T00:00:00.000Z'));
+    check('MD approval immediately unlocks a certificate before the 24-hour window', mdApproved.eligible === true && mdApproved.eligibility_reason === 'md_approved');
+    const approvedNoEnd = internship.certificateEligibility({ approval_status: 'approved', end_date: '' }, new Date('2026-11-02T00:00:00.000Z'));
+    check('MD approval unlocks even when no end_date is recorded', approvedNoEnd.eligible === true);
+    const rejectedBefore = internship.certificateEligibility({ approval_status: 'rejected', end_date: '2026-11-30' }, new Date('2026-12-01T00:00:00.000Z'));
+    check('rejected certificate does not unlock early', rejectedBefore.eligible === false && rejectedBefore.approval_status === 'rejected');
+    const emailed = internship.certificateEligibility({ approval_status: 'pending', end_date: '2026-11-30', certificate_emailed_at: '2026-12-02T01:00:00.000Z' }, new Date('2026-12-02T02:00:00.000Z'));
+    check('one-time email flag is exposed as already_emailed', emailed.already_emailed === true && emailed.certificate_emailed_at === '2026-12-02T01:00:00.000Z');
+    const notEmailed = internship.certificateEligibility(baseCert, new Date('2026-12-02T00:00:00.000Z'));
+    check('certificate without emailed timestamp is not marked already_emailed', notEmailed.already_emailed === false);
+
+    console.log('\nRequested text removals');
+    const rootDir = path.join(__dirname, '..');
+    for (const dir of ['frontend', 'public']) {
+      const indexHtml = fs.readFileSync(path.join(rootDir, dir, 'index.html'), 'utf8');
+      const portalHtml = fs.readFileSync(path.join(rootDir, dir, 'portal.html'), 'utf8');
+      const verifyJs = fs.readFileSync(path.join(rootDir, dir, 'js', 'internship-verify.js'), 'utf8');
+      check(`${dir}/index.html has no public "certificate number" wording or LXS-INT example`, !/certificate number/i.test(indexHtml) && !/LXS-INT/i.test(indexHtml) && !/LXINT2026/i.test(indexHtml));
+      check(`${dir}/portal.html has no partner login IDs helper text`, !/Partner login IDs:/.test(portalHtml) && !/partner1 \(Raguram SK\)/.test(portalHtml));
+      check(`${dir}/js/internship-verify.js has neutral identifier wording`, !/certificate number/i.test(verifyJs) && /reference number or registered email/i.test(verifyJs));
+    }
 
     console.log(`\nFeature result: ${passed} passed, ${failed} failed`);
     if (failed) { console.log('Failures:\n - ' + failures.join('\n - ')); process.exitCode = 1; }

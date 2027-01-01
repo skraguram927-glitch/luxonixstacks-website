@@ -370,7 +370,10 @@ async function handleAdmin(req, res, url) {
 
   // ------------------------------------------------------------------ internship certificates
   if (section === 'internship-certificates' && !id) {
-    if (method === 'GET') return sendJson(res, 200, { ok: true, certificates: await db.all('SELECT * FROM internship_certificates ORDER BY id DESC') });
+    if (method === 'GET') {
+      const rows = await db.all('SELECT * FROM internship_certificates ORDER BY id DESC');
+      return sendJson(res, 200, { ok: true, certificates: rows.map(c => internship.decorateCertificate(c)) });
+    }
     if (method === 'POST') {
       let fields = {};
       let files = [];
@@ -429,7 +432,8 @@ async function handleAdmin(req, res, url) {
           [number, refNumber, candidate, mobile, email, program, isoOrEmpty(fields.start_date), isoOrEmpty(fields.end_date), isoOrEmpty(fields.issued_on) || now.slice(0, 10), status, clean(fields.notes, 2000), certKey, certName, certMime, certSize, offerKey, offerName, offerMime, offerSize, user.id, now, now]
         );
         await auth.logAudit(user, 'internship_certificate_create', 'internship_certificate', r.lastInsertRowid, { number, reference_number: refNumber, candidate }, req);
-        return sendJson(res, 201, { ok: true, certificate: await db.get('SELECT * FROM internship_certificates WHERE id = ?', [r.lastInsertRowid]) });
+        const created = await db.get('SELECT * FROM internship_certificates WHERE id = ?', [r.lastInsertRowid]);
+        return sendJson(res, 201, { ok: true, certificate: internship.decorateCertificate(created) });
       } catch (err) {
         for (const key of storedKeys) await storage.remove(key).catch(() => {});
         throw err;
@@ -449,6 +453,40 @@ async function handleAdmin(req, res, url) {
     const csv = 'certificate_number,reference_number,candidate_name,mobile,email,program,start_date,end_date,issued_on,status,notes\nLXS-INT-2026-0100,,Sample Candidate,9342320225,sample.candidate@example.com,Full Stack Web Development Internship,2026-06-01,2026-11-30,2026-12-05,Active,Sample row\n';
     res.writeHead(200, { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="internship-certificates-template.csv"', 'Content-Length': Buffer.byteLength(csv), 'Cache-Control': 'no-store' });
     return res.end(csv);
+  }
+  if (section === 'internship-certificates' && id && action === 'approval' && method === 'POST') {
+    const certId = intParam(id);
+    const cert = await db.get('SELECT * FROM internship_certificates WHERE id = ?', [certId]);
+    if (!cert) throw httpError(404, 'Internship certificate not found.');
+    const body = await readJson(req, 8 * 1024);
+    const rawDecision = clean(body.decision || body.action || '', 30).toLowerCase();
+    let decision = '';
+    if (['approve', 'approved'].includes(rawDecision)) decision = 'approve';
+    else if (['reject', 'rejected'].includes(rawDecision)) decision = 'reject';
+    else if (['revoke', 'revoked', 'pending', 'reset'].includes(rawDecision)) decision = 'revoke';
+    else throw httpError(400, 'Choose approve, reject or revoke.');
+    const now = nowIso();
+    if (decision === 'approve') {
+      await db.run(
+        'UPDATE internship_certificates SET approval_status = ?, approved_at = ?, approved_by = ?, approved_by_name = ?, updated_at = ? WHERE id = ?',
+        ['approved', now, user.id, user.name || user.username || '', now, certId]
+      );
+    } else if (decision === 'reject') {
+      await db.run(
+        "UPDATE internship_certificates SET approval_status = ?, approved_at = '', approved_by = NULL, approved_by_name = '', updated_at = ? WHERE id = ?",
+        ['rejected', now, certId]
+      );
+    } else {
+      await db.run(
+        "UPDATE internship_certificates SET approval_status = ?, approved_at = '', approved_by = NULL, approved_by_name = '', updated_at = ? WHERE id = ?",
+        ['pending', now, certId]
+      );
+    }
+    const updated = await db.get('SELECT * FROM internship_certificates WHERE id = ?', [certId]);
+    await auth.logAudit(user, `internship_certificate_${decision}`, 'internship_certificate', certId, {
+      number: updated.certificate_number, reference_number: updated.reference_number, approval_status: updated.approval_status
+    }, req);
+    return sendJson(res, 200, { ok: true, decision, certificate: internship.decorateCertificate(updated) });
   }
   if (section === 'internship-certificates' && id && (action === 'certificate' || action === 'offer-letter') && method === 'GET') {
     const certId = intParam(id);
@@ -529,7 +567,8 @@ async function handleAdmin(req, res, url) {
       if (oldCertKey && oldCertKey !== certKey) await storage.remove(oldCertKey).catch(() => {});
       if (oldOfferKey && oldOfferKey !== offerKey) await storage.remove(oldOfferKey).catch(() => {});
       await auth.logAudit(user, 'internship_certificate_update', 'internship_certificate', certId, { number, reference_number: refNumber, status, certificate_file: !!certFile || removeCert, offer_letter_file: !!offerFile || removeOffer }, req);
-      return sendJson(res, 200, { ok: true, certificate: await db.get('SELECT * FROM internship_certificates WHERE id = ?', [certId]) });
+      const updated = await db.get('SELECT * FROM internship_certificates WHERE id = ?', [certId]);
+      return sendJson(res, 200, { ok: true, certificate: internship.decorateCertificate(updated) });
     }
     if (method === 'DELETE') {
       await db.run('DELETE FROM internship_otps WHERE certificate_id = ?', [certId]);

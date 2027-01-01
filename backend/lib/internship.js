@@ -8,6 +8,8 @@ const templates = require('./templates');
 
 const REF_PREFIX = 'LSISR2026';
 const DOWNLOAD_TOKEN_TTL_MS = 15 * 60 * 1000;
+const POST_COMPLETION_RELEASE_MS = 24 * 60 * 60 * 1000;
+const APPROVAL_STATUSES = ['pending', 'approved', 'rejected'];
 
 function normalizeReference(value) {
   return clean(value, 80).toUpperCase().replace(/\s+/g, '');
@@ -16,6 +18,77 @@ function normalizeReference(value) {
 function parseReferenceSequence(ref) {
   const m = /^LSISR2026(\d+)$/i.exec(String(ref || '').trim());
   return m ? Number.parseInt(m[1], 10) : 0;
+}
+
+
+function normalizeApprovalStatus(value) {
+  const status = clean(value, 20).toLowerCase();
+  return APPROVAL_STATUSES.includes(status) ? status : 'pending';
+}
+
+function completionTimestamp(cert) {
+  const completed = clean(cert && cert.completed_at, 80);
+  if (completed) {
+    const parsed = Date.parse(completed);
+    if (Number.isFinite(parsed)) return parsed;
+  }
+  const end = clean(cert && cert.end_date, 40);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(end)) {
+    const parsed = Date.parse(`${end}T23:59:59.999Z`);
+    if (Number.isFinite(parsed)) return parsed;
+  }
+  return null;
+}
+
+// Release rule: a certificate is visible/downloadable when an MD has approved it OR
+// 24 hours have passed after internship completion (end of end_date day + 24 hours,
+// or completed_at + 24 hours when completed_at is recorded). Without either, it stays locked.
+function certificateEligibility(cert, now = new Date()) {
+  const approvalStatus = normalizeApprovalStatus(cert && cert.approval_status);
+  const approved = approvalStatus === 'approved';
+  const completionEnd = completionTimestamp(cert || {});
+  const availableAtMs = completionEnd === null ? null : completionEnd + POST_COMPLETION_RELEASE_MS;
+  const availableAt = availableAtMs === null ? null : new Date(availableAtMs).toISOString();
+  const nowMs = now instanceof Date ? now.getTime() : Date.parse(now);
+  const autoReleased = availableAtMs !== null && Number.isFinite(nowMs) && nowMs >= availableAtMs;
+  const eligible = approved || autoReleased;
+  let reason = 'pending_approval';
+  let message = 'Certificate release is pending MD approval. It will unlock automatically 24 hours after internship completion.';
+  if (approved) {
+    reason = 'md_approved';
+    message = 'Certificate released by managing director approval.';
+  } else if (eligible) {
+    reason = 'auto_released';
+    message = 'Certificate released 24 hours after internship completion.';
+  } else if (approvalStatus === 'rejected') {
+    reason = 'rejected_pending_auto_release';
+    message = availableAt
+      ? `Certificate release is not approved by a managing director. It will unlock automatically after ${availableAt} (24 hours after internship completion).`
+      : 'Certificate release is not approved by a managing director and no internship completion date is recorded.';
+  } else if (availableAt) {
+    reason = 'pending_auto_release';
+    message = `Certificate is pending MD approval. It will unlock automatically after ${availableAt} (24 hours after internship completion).`;
+  } else {
+    reason = 'pending_approval';
+    message = 'Certificate is pending MD approval. Internship completion date is not recorded, so it stays locked until a managing director approves it.';
+  }
+  return {
+    eligible,
+    approval_status: approvalStatus,
+    approved,
+    auto_released: autoReleased,
+    completed_at: completionEnd === null ? null : new Date(completionEnd).toISOString(),
+    available_at: availableAt,
+    eligibility_reason: reason,
+    eligibility_message: message,
+    certificate_emailed_at: clean(cert && cert.certificate_emailed_at, 80),
+    already_emailed: Boolean(clean(cert && cert.certificate_emailed_at, 80))
+  };
+}
+
+function decorateCertificate(cert, now = new Date()) {
+  if (!cert) return cert;
+  return Object.assign({}, cert, certificateEligibility(cert, now));
 }
 
 async function nextReferenceNumber() {
@@ -52,7 +125,7 @@ async function resolveCertificateByIdentifier(input = {}) {
       if (!matches.length) continue;
       const active = matches.filter(c => String(c.status || '').toLowerCase() === 'active');
       if (active.length > 1) {
-        throw httpError(409, 'Multiple active internship certificates are registered with this email address. Please enter the certificate number or reference number instead.');
+        throw httpError(409, 'Multiple active internship certificates are registered with this email address. Please enter your reference number instead.');
       }
       if (active.length === 1) return { cert: active[0] };
       return { cert: matches[0] };
@@ -120,6 +193,11 @@ async function findDownloadToken(token) {
 
 module.exports = {
   REF_PREFIX,
+  POST_COMPLETION_RELEASE_MS,
+  APPROVAL_STATUSES,
+  normalizeApprovalStatus,
+  certificateEligibility,
+  decorateCertificate,
   normalizeReference,
   nextReferenceNumber,
   referenceExists,
