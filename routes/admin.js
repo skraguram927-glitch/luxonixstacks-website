@@ -7,6 +7,8 @@ const mailer = require('../lib/mailer');
 const sms = require('../lib/sms');
 const certImport = require('../lib/cert-import');
 const internship = require('../lib/internship');
+const templates = require('../lib/templates');
+const decisions = require('../lib/decisions');
 const auth = require('../lib/auth');
 const { getContent, setContentKey, merge } = require('../lib/content');
 const { DEFAULT_CONTENT } = require('../lib/defaults');
@@ -84,6 +86,68 @@ function sanitizeContentValue(value, schema) {
   return value;
 }
 
+
+async function processDecision({ kind, table, record, body, user, req, res }) {
+  const decision = decisions.normalizeDecision(body.decision);
+  if (!decision) throw httpError(400, 'Decision must be Accept/Select or Reject.');
+  const customMessage = body.message !== undefined ? clean(body.message, 5000) : String(record.reply_message || '');
+  const explicitResend = boolInt(body.resend, 0) === 1;
+  const decisionChanged = String(record.decision || '') !== decision;
+  const alreadySent = String(record.decision || '') === decision && Number(record.reply_sent || 0) === 1;
+  const shouldSend = decisionChanged || explicitResend || !record.decision;
+  const now = nowIso();
+  const targetStatus = kind === 'lead'
+    ? (decision === 'accepted' ? 'won' : 'lost')
+    : (decision === 'accepted' ? 'selected' : 'rejected');
+
+  if (!shouldSend) {
+    if (String(record.reply_message || '') !== customMessage) {
+      await db.run(`UPDATE ${table} SET reply_message = ?, updated_at = ? WHERE id = ?`, [customMessage, now, record.id]);
+    }
+    const refreshed = await db.get(`SELECT * FROM ${table} WHERE id = ?`, [record.id]);
+    return sendJson(res, 200, {
+      ok: true, skipped: true, already_sent: alreadySent,
+      decision, email_sent: alreadySent, email_status: alreadySent ? 'sent' : 'skipped',
+      message: alreadySent
+        ? 'Decision is unchanged and the email was already sent. Use Resend to send it again, or change the decision.'
+        : 'Decision is unchanged and no new email was sent. Use Resend to try again, or change the decision.',
+      [kind]: refreshed
+    });
+  }
+
+  let sendResult = null;
+  if (shouldSend) {
+    sendResult = await decisions.sendDecisionEmail({ kind, record, decision, customMessage, userName: user.name });
+  }
+  const emailSent = Boolean(sendResult && sendResult.sent);
+  const replySent = emailSent ? 1 : 0;
+  const replyError = emailSent ? '' : ((sendResult && sendResult.error) || 'Email was not sent.');
+  const replySentAt = emailSent ? now : '';
+  await db.run(
+    `UPDATE ${table} SET decision = ?, decision_at = ?, decided_by = ?, decided_by_name = ?, reply_sent = ?, reply_error = ?, reply_message = ?, reply_sent_at = ?, status = ?, updated_at = ? WHERE id = ?`,
+    [decision, now, user.id, user.name, replySent, replyError, customMessage, replySentAt, targetStatus, now, record.id]
+  );
+  const refreshed = await db.get(`SELECT * FROM ${table} WHERE id = ?`, [record.id]);
+  const decisionLabel = decision === 'accepted' ? (kind === 'lead' ? 'accepted' : 'selected') : 'rejected';
+  const statusNote = emailSent ? `Decision marked as ${decisionLabel} and email sent to ${record.email}.`
+    : sendResult && sendResult.status === 'outbox'
+      ? `Decision marked as ${decisionLabel}. Email was saved to the outbox because mail delivery is not configured.`
+      : `Decision marked as ${decisionLabel}, but the email could not be sent: ${replyError}`;
+  await auth.logAudit(user, kind === 'lead' ? 'lead_decision' : 'application_decision', kind, record.id, {
+    reference: record.reference, decision, status: targetStatus, email_sent: emailSent, email_status: sendResult ? sendResult.status : 'skipped', reply_error: replyError
+  }, req);
+  return sendJson(res, 200, {
+    ok: true,
+    decision,
+    status: targetStatus,
+    email_sent: emailSent,
+    email_status: sendResult ? sendResult.status : 'skipped',
+    email_error: replyError,
+    message: statusNote,
+    [kind]: refreshed
+  });
+}
+
 async function handleAdmin(req, res, url) {
   const user = await requireAdmin(req);
   const parts = url.pathname.split('/').filter(Boolean); // api, admin, section, id, action
@@ -151,6 +215,13 @@ async function handleAdmin(req, res, url) {
     const rows = await db.all(sql, params);
     return sendJson(res, 200, { ok: true, leads: rows });
   }
+  if (section === 'leads' && id && action === 'decision' && method === 'POST') {
+    const leadId = intParam(id);
+    const lead = await db.get('SELECT * FROM leads WHERE id = ?', [leadId]);
+    if (!lead) throw httpError(404, 'Enquiry not found.');
+    const body = await readJson(req, 32 * 1024);
+    return processDecision({ kind: 'lead', table: 'leads', record: lead, body, user, req, res });
+  }
   if (section === 'leads' && id && !action) {
     const leadId = intParam(id);
     const lead = await db.get('SELECT * FROM leads WHERE id = ?', [leadId]);
@@ -196,6 +267,13 @@ async function handleAdmin(req, res, url) {
       'Cache-Control': 'private, no-store'
     });
     return res.end(buffer);
+  }
+  if (section === 'applications' && id && action === 'decision' && method === 'POST') {
+    const appId = intParam(id);
+    const app = await db.get('SELECT * FROM applications WHERE id = ?', [appId]);
+    if (!app) throw httpError(404, 'Application not found.');
+    const body = await readJson(req, 32 * 1024);
+    return processDecision({ kind: 'application', table: 'applications', record: app, body, user, req, res });
   }
   if (section === 'applications' && id && !action) {
     const appId = intParam(id);
@@ -462,6 +540,92 @@ async function handleAdmin(req, res, url) {
       await auth.logAudit(user, 'internship_certificate_delete', 'internship_certificate', certId, { number: cert.certificate_number, reference_number: cert.reference_number }, req);
       return sendJson(res, 200, { ok: true });
     }
+  }
+
+  // ------------------------------------------------------------------ document templates
+  if (section === 'templates' && !id && method === 'GET') {
+    return sendJson(res, 200, {
+      ok: true,
+      templates: await templates.templateStatuses(),
+      company_name: templates.COMPANY_NAME,
+      company_address: templates.COMPANY_ADDRESS
+    });
+  }
+  if (section === 'templates' && id && action === 'preview' && method === 'GET') {
+    const key = clean(id, 60).toLowerCase();
+    if (!templates.TEMPLATE_KINDS.includes(key)) throw httpError(404, 'Template not found.');
+    const sample = {
+      candidate_name: 'Sample Candidate', certificate_number: 'LXS-INT-2026-0100', reference_number: 'LSISR2026001',
+      program: 'Full Stack Web Development Internship', start_date: '2026-06-01', end_date: '2026-11-30',
+      issued_on: nowIso().slice(0, 10), status: 'Active', email: 'sample.candidate@example.com', mobile: '9342320225'
+    };
+    if (String(url.searchParams.get('format') || '').toLowerCase() === 'text') {
+      const resolved = await templates.resolveTemplate(key);
+      const rendered = templates.renderTemplateText(resolved.content, templates.buildValues(key, sample), resolved.isHtml);
+      return sendJson(res, 200, { ok: true, key, source: resolved.source, warning: resolved.warning || '', rendered_text: rendered });
+    }
+    const generated = await templates.generateDocument(key, sample);
+    const fileName = storage.safeFileName(`sample-${key.replace('_', '-')}-${generated.source}.pdf`);
+    res.writeHead(200, {
+      'Content-Type': 'application/pdf',
+      'Content-Length': generated.buffer.length,
+      'Content-Disposition': `inline; filename="${fileName}"`,
+      'Cache-Control': 'private, no-store',
+      'X-Content-Type-Options': 'nosniff'
+    });
+    return res.end(generated.buffer);
+  }
+  if (section === 'templates' && id && !action && (method === 'POST' || method === 'PUT')) {
+    const key = clean(id, 60).toLowerCase();
+    if (!templates.TEMPLATE_KINDS.includes(key)) throw httpError(404, 'Template not found.');
+    let content = '';
+    let fileName = '';
+    let mime = '';
+    let size = 0;
+    if (/^multipart\/form-data/i.test(req.headers['content-type'] || '')) {
+      const parsed = await readMultipart(req, 1024 * 1024);
+      const file = parsed.files.find(f => f.field === 'file' && f.buffer && f.buffer.length) || parsed.files.find(f => f.buffer && f.buffer.length);
+      if (!file) throw httpError(400, 'Please choose an HTML, HTM or TXT template file to upload.');
+      if (file.buffer.length > 512 * 1024) throw httpError(413, 'Template file must be 512 KB or smaller.');
+      const ext = (String(file.filename || '').match(/\.[a-zA-Z0-9]+$/) || [''])[0].toLowerCase();
+      if (!['.html', '.htm', '.txt'].includes(ext)) throw httpError(400, 'Template must be an HTML, HTM or TXT file.');
+      content = file.buffer.toString('utf8');
+      fileName = storage.safeFileName(file.filename || templates.TEMPLATE_META[key].defaultFileName);
+      mime = file.contentType || (ext === '.txt' ? 'text/plain; charset=utf-8' : 'text/html; charset=utf-8');
+      size = file.buffer.length;
+    } else {
+      const body = await readJson(req, 1024 * 1024);
+      content = String(body.content || '');
+      fileName = storage.safeFileName(body.file_name || templates.TEMPLATE_META[key].defaultFileName);
+      mime = clean(body.file_mime || (templates.looksLikeHtml(content, fileName, '') ? 'text/html; charset=utf-8' : 'text/plain; charset=utf-8'), 120);
+      size = Buffer.byteLength(content, 'utf8');
+    }
+    const check = templates.validateTemplateContent(content);
+    if (!check.valid) throw httpError(400, check.error);
+    await templates.saveTemplate(key, { content, fileName, mime, size, userId: user.id, userName: user.name });
+    await auth.logAudit(user, 'template_upload', 'document_template', key, { file_name: fileName, size, placeholders: check.placeholders }, req);
+    const statuses = await templates.templateStatuses();
+    return sendJson(res, 200, {
+      ok: true,
+      message: `${templates.TEMPLATE_META[key].label} uploaded. New ${key === 'certificate' ? 'certificate' : 'offer letter'} PDFs will use this template.`,
+      template: statuses.find(t => t.key === key)
+    });
+  }
+  if (section === 'templates' && id && action === 'reset' && method === 'POST') {
+    const key = clean(id, 60).toLowerCase();
+    if (!templates.TEMPLATE_KINDS.includes(key)) throw httpError(404, 'Template not found.');
+    await templates.removeTemplate(key);
+    await auth.logAudit(user, 'template_reset', 'document_template', key, {}, req);
+    const statuses = await templates.templateStatuses();
+    return sendJson(res, 200, { ok: true, message: `${templates.TEMPLATE_META[key].label} reset to the built-in default.`, template: statuses.find(t => t.key === key) });
+  }
+  if (section === 'templates' && id && !action && method === 'DELETE') {
+    const key = clean(id, 60).toLowerCase();
+    if (!templates.TEMPLATE_KINDS.includes(key)) throw httpError(404, 'Template not found.');
+    await templates.removeTemplate(key);
+    await auth.logAudit(user, 'template_remove', 'document_template', key, {}, req);
+    const statuses = await templates.templateStatuses();
+    return sendJson(res, 200, { ok: true, message: `${templates.TEMPLATE_META[key].label} removed. The built-in default will be used.`, template: statuses.find(t => t.key === key) });
   }
 
   // ------------------------------------------------------------------ products (software & hardware)

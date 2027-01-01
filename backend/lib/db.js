@@ -45,7 +45,23 @@ async function init() {
       "ALTER TABLE internship_certificates ADD COLUMN offer_letter_file_key VARCHAR(500) DEFAULT ''",
       "ALTER TABLE internship_certificates ADD COLUMN offer_letter_file_name VARCHAR(255) DEFAULT ''",
       "ALTER TABLE internship_certificates ADD COLUMN offer_letter_file_mime VARCHAR(120) DEFAULT ''",
-      "ALTER TABLE internship_certificates ADD COLUMN offer_letter_file_size INT NOT NULL DEFAULT 0"
+      "ALTER TABLE internship_certificates ADD COLUMN offer_letter_file_size INT NOT NULL DEFAULT 0",
+      "ALTER TABLE leads ADD COLUMN decision VARCHAR(30) DEFAULT ''",
+      "ALTER TABLE leads ADD COLUMN decision_at VARCHAR(40) DEFAULT ''",
+      "ALTER TABLE leads ADD COLUMN decided_by INT",
+      "ALTER TABLE leads ADD COLUMN decided_by_name VARCHAR(160) DEFAULT ''",
+      "ALTER TABLE leads ADD COLUMN reply_sent TINYINT NOT NULL DEFAULT 0",
+      "ALTER TABLE leads ADD COLUMN reply_error TEXT",
+      "ALTER TABLE leads ADD COLUMN reply_message LONGTEXT",
+      "ALTER TABLE leads ADD COLUMN reply_sent_at VARCHAR(40) DEFAULT ''",
+      "ALTER TABLE applications ADD COLUMN decision VARCHAR(30) DEFAULT ''",
+      "ALTER TABLE applications ADD COLUMN decision_at VARCHAR(40) DEFAULT ''",
+      "ALTER TABLE applications ADD COLUMN decided_by INT",
+      "ALTER TABLE applications ADD COLUMN decided_by_name VARCHAR(160) DEFAULT ''",
+      "ALTER TABLE applications ADD COLUMN reply_sent TINYINT NOT NULL DEFAULT 0",
+      "ALTER TABLE applications ADD COLUMN reply_error TEXT",
+      "ALTER TABLE applications ADD COLUMN reply_message LONGTEXT",
+      "ALTER TABLE applications ADD COLUMN reply_sent_at VARCHAR(40) DEFAULT ''"
     ]) { try { await mysqlPool.query(alter); } catch (e) { if (!/duplicate column/i.test(String(e.message || ''))) throw e; } }
     await backfillReferenceNumbers({
       all: async (sql, params) => { const [rows] = await mysqlPool.query(sql, params); return rows; },
@@ -72,6 +88,19 @@ async function init() {
       'offer_letter_file_size INTEGER NOT NULL DEFAULT 0'
     ];
     for (const col of sqliteColumns) { try { sqliteDb.exec(`ALTER TABLE internship_certificates ADD COLUMN ${col}`); } catch (e) { if (!/duplicate column/i.test(String(e.message || ''))) throw e; } }
+    const decisionColumns = [
+      "decision TEXT DEFAULT ''",
+      "decision_at TEXT DEFAULT ''",
+      'decided_by INTEGER',
+      "decided_by_name TEXT DEFAULT ''",
+      'reply_sent INTEGER NOT NULL DEFAULT 0',
+      "reply_error TEXT DEFAULT ''",
+      "reply_message TEXT DEFAULT ''",
+      "reply_sent_at TEXT DEFAULT ''"
+    ];
+    for (const table of ['leads', 'applications']) {
+      for (const col of decisionColumns) { try { sqliteDb.exec(`ALTER TABLE ${table} ADD COLUMN ${col}`); } catch (e) { if (!/duplicate column/i.test(String(e.message || ''))) throw e; } }
+    }
     await backfillReferenceNumbers({
       all: async (sql, params) => sqliteDb.prepare(sql).all(...(params || [])),
       run: async (sql, params) => { sqliteDb.prepare(sql).run(...(params || [])); }

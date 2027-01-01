@@ -161,6 +161,48 @@ function startServer() {
     r = await req('/api/admin/visitors?days=30', { cookieJar: admin });
     check('visitor analytics are aggregated', r.status === 200 && r.data.totals.views === 3 && r.data.totals.unique === 1 && r.data.pages.length === 2);
 
+    console.log('\nMD decision emails & document templates');
+    r = await req('/api/admin/leads/' + leadId + '/decision', { method: 'POST', body: { decision: 'accepted', message: 'Please share your availability for a call.' }, cookieJar: admin });
+    check('MD can accept an enquiry and trigger a decision email', r.status === 200 && r.data.ok && r.data.decision === 'accepted' && r.data.lead.decision === 'accepted' && r.data.lead.status === 'won' && r.data.lead.reply_message === 'Please share your availability for a call.');
+    check('decision email delivery status is returned and logged in outbox mode', r.data.email_sent === false && r.data.email_status === 'outbox' && /outbox|SMTP_PASS/i.test(r.data.lead.reply_error || ''));
+    r = await req('/api/admin/leads/' + leadId + '/decision', { method: 'POST', body: { decision: 'accepted', message: 'Please share your availability for a call.' }, cookieJar: admin });
+    check('unchanged decision does not send a duplicate email', r.status === 200 && r.data.skipped === true && /unchanged/i.test(r.data.message || ''));
+    r = await req('/api/admin/mails', { cookieJar: admin });
+    const leadDecisionMailsBeforeResend = r.data.mails.filter(m => m.related_type === 'lead_decision' && m.related_id === leadRef);
+    check('lead decision email is logged once with recipient, subject and custom message', leadDecisionMailsBeforeResend.length === 1 && leadDecisionMailsBeforeResend[0].to_email === 'smoke@example.com' && /Enquiry accepted/.test(leadDecisionMailsBeforeResend[0].subject) && leadDecisionMailsBeforeResend[0].body.includes('Please share your availability for a call.'));
+    r = await req('/api/admin/leads/' + leadId + '/decision', { method: 'POST', body: { decision: 'accepted', message: 'Please share your availability for a call.', resend: 1 }, cookieJar: admin });
+    check('MD can explicitly resend a decision email', r.status === 200 && r.data.skipped !== true && r.data.email_status === 'outbox');
+    r = await req('/api/admin/mails', { cookieJar: admin });
+    check('explicit resend logs a second decision email', r.data.mails.filter(m => m.related_type === 'lead_decision' && m.related_id === leadRef).length === 2);
+    r = await req('/api/admin/applications/' + appId + '/decision', { method: 'POST', body: { decision: 'rejected' }, cookieJar: admin });
+    check('MD can reject a job application and trigger the rejection email', r.status === 200 && r.data.decision === 'rejected' && r.data.application.status === 'rejected' && r.data.email_status === 'outbox');
+    r = await req('/api/admin/mails', { cookieJar: admin });
+    const appDecisionMail = r.data.mails.find(m => m.related_type === 'application_decision' && m.related_id === appRef);
+    check('application decision email is logged with candidate role context', Boolean(appDecisionMail) && appDecisionMail.to_email === 'applicant@example.com' && /Application update/.test(appDecisionMail.subject) && appDecisionMail.body.includes('Full Stack Developer'));
+    r = await req('/api/admin/applications/' + appId + '/decision', { method: 'POST', body: { decision: 'rejected' }, cookieJar: admin });
+    check('unchanged application rejection is not emailed twice', r.status === 200 && r.data.skipped === true);
+
+    r = await req('/api/admin/templates', { cookieJar: admin });
+    check('document template settings expose certificate and offer letter defaults', r.status === 200 && r.data.templates.length === 2 && r.data.templates.every(t => t.source === 'default' && t.placeholders.includes('candidate_name') && t.placeholders.includes('reference_number')));
+    r = await req('/api/admin/templates/certificate/preview', { cookieJar: admin });
+    check('MD can preview a sample certificate PDF from the default template', r.status === 200 && r.headers.get('content-type') === 'application/pdf' && r.text.includes('LSISR2026001'));
+    const tplForm = new FormData();
+    tplForm.append('file', new Blob(['<html><body><h1>Custom Certificate Marker</h1><p>This certifies {{candidate_name}}</p><p>Reference: {{reference_number}} / {{certificate_number}}</p><p>{{program}} · {{issued_on}}</p><p>{{company_name}}</p></body></html>'], { type: 'text/html' }), 'custom-certificate.html');
+    r = await req('/api/admin/templates/certificate', { method: 'POST', body: tplForm, cookieJar: admin });
+    check('MD can upload an HTML certificate template with placeholders', r.status === 200 && r.data.template.source === 'uploaded' && r.data.template.file_name === 'custom-certificate.html');
+    const badTplForm = new FormData();
+    badTplForm.append('file', new Blob(['<p>No placeholders in this template</p>'], { type: 'text/html' }), 'invalid.html');
+    r = await req('/api/admin/templates/certificate', { method: 'POST', body: badTplForm, cookieJar: admin });
+    check('invalid template without placeholders is rejected with a clear error', r.status === 400 && /placeholder/i.test(r.data.error || ''));
+    r = await req('/api/admin/internship-certificates', { cookieJar: admin });
+    const seededIntCert = r.data.certificates.find(c => !c.certificate_file_key);
+    r = await req('/api/admin/internship-certificates/' + seededIntCert.id + '/certificate', { cookieJar: admin });
+    check('generated certificate PDF uses the uploaded template with candidate details', r.status === 200 && r.headers.get('content-type') === 'application/pdf' && r.text.includes('Custom Certificate Marker') && r.text.includes(seededIntCert.reference_number) && r.text.includes(seededIntCert.candidate_name));
+    r = await req('/api/admin/templates/certificate/reset', { method: 'POST', cookieJar: admin });
+    check('MD can reset an uploaded template to the built-in default', r.status === 200 && r.data.template.source === 'default');
+    r = await req('/api/admin/internship-certificates/' + seededIntCert.id + '/offer-letter', { cookieJar: admin });
+    check('generated offer letter PDF includes default template branding and LSISR reference', r.status === 200 && r.headers.get('content-type') === 'application/pdf' && r.text.includes(seededIntCert.reference_number) && r.text.includes('Luxonixstacks LLP'));
+
     console.log('\nInternship reference numbers, uploads & OTP identifiers');
     r = await req('/api/admin/internship-certificates', { cookieJar: admin });
     check('seeded internship certificates have sequential reference numbers', r.status === 200 && r.data.certificates.some(c => c.reference_number === 'LSISR2026001') && r.data.certificates.some(c => c.reference_number === 'LSISR2026002'));
